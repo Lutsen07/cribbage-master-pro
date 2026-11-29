@@ -654,7 +654,7 @@ function helpScreen() {
       <h3>Soldiers</h3>
       <p>Guardsmen beat riders. Riders beat archers. Archers beat guardsmen. Catapults smash walls and struggle in the open. Titans crush guardsmen and riders, but elementals unmake titans. Drakes smash siege and fear arrows. Elementals unmake titans and drakes, but guardsmen break their focus.</p>
       <h3>The map</h3>
-      <p>Drag the map, or open Places. Send troops, and optionally a captain and your hearth drake. The fight happens when the march arrives. Read the report. Mines bring gold home. The Dust Arena is an instant bout. Lord castles have walls, so bring catapults.</p>
+      <p>Drag the map, or open Places. Send troops, and optionally a captain and your hearth drake. Hordes, crypts, and castles are fought on screen: units move, and you tap to cast Mend, Root, or Drake Breath and to drop reserves. Raids that land while you are away are settled for you. Mines bring gold home. The Dust Arena is an instant bout. Lord castles have walls, so bring catapults.</p>
       <h3>Captains, forge, drake</h3>
       <p>Summon a captain with gold for a listed price. Sparring and battles grant XP. Skills open at levels 1, 3, and 5. The forge turns materials from camps and crypts into gear. Name the hearth drake once, feed it, and bring it to battle. It rests afterward.</p>
       <h3>Hartwell and the lords</h3>
@@ -736,7 +736,7 @@ function marchSheet(state, ui, id, now, speed) {
       ${Object.entries(troops).length ? Object.keys(troops).map((key) => stepper(ui, `march-${key}`, `march-count-${key}`, UNITS[key].plural, state.troops[key])).join("") : `<p>No troops are home.</p>`}
       ${hero ? `<label class="check"><input type="checkbox" data-testid="march-hero" data-keep="march-hero" data-hero="${hero.id}" ${withHero ? "checked" : ""}> Bring ${escapeHtml(heroDef(hero.defId).name)}</label>` : `<p class="muted">No captain is free.</p>`}
       ${dragonOk ? `<label class="check"><input type="checkbox" data-testid="march-dragon" data-keep="march-dragon" ${withDragon ? "checked" : ""}> Bring ${escapeHtml(state.dragon.name)}</label>` : `<p class="muted">${state.dragon.named ? `${escapeHtml(state.dragon.name)} is resting or already out.` : "The hearth drake is not hatched."}</p>`}
-      <p>March ${formatDuration(travel)}. ${node.type === "mine" ? `Gathering ${formatDuration((node.gatherMs || 0) / Math.max(1, speed))}, then the walk home.` : "The battle starts on arrival. Survivors walk home."}</p>
+      <p>March ${formatDuration(travel)}. ${node.type === "mine" ? `Gathering ${formatDuration((node.gatherMs || 0) / Math.max(1, speed))}, then the walk home.` : "On arrival you watch the fight. Tap spells, and drop anyone held in reserve on your half of the field. Survivors walk home."}</p>
       <button type="button" class="btn" data-testid="march-send" data-action="send-march" data-id="${node.id}" ${gone ? "disabled" : ""}>${gone ? "Scattered" : node.type === "mine" ? "Send to gather" : "Send march"}</button>
     </div>`;
 }

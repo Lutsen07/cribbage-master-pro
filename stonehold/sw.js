@@ -1,7 +1,7 @@
 /* Stonehold offline cache.
    Bump CACHE when shipping new files so activate drops the old cache.
    Network-first: a live server always wins, and the cache is only a fallback. */
-const CACHE = "stonehold-v2";
+const CACHE = "stonehold-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,8 @@ const ASSETS = [
   "./js/util.js",
   "./js/economy.js",
   "./js/battle.js",
+  "./js/battleSim.js",
+  "./js/battleView.js",
   "./js/heroes.js",
   "./js/crafting.js",
   "./js/dragon.js",

@@ -1,4 +1,5 @@
-import { bootState, beginGame, cancelTrain, cancelUpgrade, claimClanGoal, claimDailyGift, resetGame, setRaids, tick, tryArena, tryCraft, tryEquip, tryFeedDragon, tryMarch, tryNameDragon, tryResearch, trySpar, trySummon, tryTrain, tryUnequip, tryUpgrade, persist } from "./sim.js";
+import { battleViewRunning, setBattlePaused, startBattleView } from "./battleView.js";
+import { bootState, beginGame, cancelTrain, cancelUpgrade, claimClanGoal, claimDailyGift, commitWatchedBattle, resetGame, setRaids, tick, tryArena, tryCraft, tryEquip, tryFeedDragon, tryMarch, tryNameDragon, tryResearch, trySpar, trySummon, tryTrain, tryUnequip, tryUpgrade, persist } from "./sim.js";
 import { bind, createUi, readMarchOrder, render, toast, updateLive } from "./ui.js";
 
 let state;
@@ -270,8 +271,27 @@ function onAction(action, el) {
   }
 }
 
+function ensureBattle() {
+  if (!state.liveBattle || battleViewRunning()) return;
+  startBattleView(state, speed, {
+    onError: (message) => toast(message),
+    onChange: () => save(),
+    onEnd: (battle) => {
+      const outcome = commitWatchedBattle(state, battle, Date.now(), speed);
+      if (outcome?.report) ui.modal = { type: "report", id: outcome.report.id };
+      for (const event of outcome?.events || []) {
+        if (event.type === "goal") toast(`Goal complete: ${event.title}`);
+      }
+      save();
+      renderAll();
+    },
+  });
+}
+
 function loop() {
-  const result = tick(state, Date.now(), speed);
+  if (document.visibilityState === "hidden") return;
+  const result = tick(state, Date.now(), speed, { watch: true });
+  ensureBattle();
   if (result.events.length) {
     present(result, false);
     save();
@@ -288,8 +308,10 @@ function boot() {
   const booted = bootState(localStorage, now, speed);
   state = booted.state;
   ui = createUi();
+  const settled = (booted.events || []).find((event) => event.settled);
   if (!state.seenIntro) ui.modal = { type: "intro", recovered: booted.recovered };
   else if (booted.summary?.show) ui.modal = { type: "offline", summary: booted.summary };
+  else if (settled) ui.modal = { type: "report", id: settled.reportId };
   save();
   bind(onAction);
   renderAll();
@@ -299,11 +321,14 @@ function boot() {
 document.addEventListener("visibilitychange", () => {
   if (!state) return;
   if (document.visibilityState === "hidden") {
-    tick(state, Date.now(), speed);
+    setBattlePaused(true);
+    tick(state, Date.now(), speed, { watch: true });
     save();
     return;
   }
-  const result = tick(state, Date.now(), speed);
+  setBattlePaused(false);
+  const result = tick(state, Date.now(), speed, { watch: true });
+  ensureBattle();
   present(result, true);
   save();
   renderAll();
@@ -311,7 +336,8 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("pagehide", () => {
   if (!state) return;
-  tick(state, Date.now(), speed);
+  setBattlePaused(true);
+  tick(state, Date.now(), speed, { watch: true });
   save();
 });
 

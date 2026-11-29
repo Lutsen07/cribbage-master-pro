@@ -17,7 +17,8 @@ import {
   TRAIN_BATCH_MAX,
   UNITS,
 } from "./data.js";
-import { addBonus, emptyBonus, resolveBattle, sidePower } from "./battle.js";
+import { addBonus, battleNarrative, emptyBonus, resolveBattle, sidePower } from "./battle.js";
+import { battleResult, LIVE_BATTLE_TYPES, playBattle } from "./battleSim.js";
 import { applyCampaign, clanGoalById, clanProgress } from "./campaign.js";
 import { craftItem, equipItem, unequipItem } from "./crafting.js";
 import {
@@ -524,13 +525,18 @@ function nextEventAt(state) {
   return when;
 }
 
-export function tick(state, now, speed = 1) {
+export function tick(state, now, speed = 1, options = {}) {
+  const watch = options.watch === true;
   const safe = Math.max(0.01, Number(speed) || 1);
   const summary = freshSummary();
   const events = [];
   const started = state.lastTick;
   const before = {};
   for (const key of RESOURCE_KEYS) before[key] = state.resources[key] || 0;
+
+  if (!watch && state.liveBattle) {
+    resolvePendingLive(state, now, safe, summary, events);
+  }
 
   if (!(now > started)) {
     state.lastTick = now;
@@ -549,7 +555,7 @@ export function tick(state, now, speed = 1) {
       produce(state, due - state.lastTick, safe);
       state.lastTick = due;
     }
-    const changed = applyDue(state, state.lastTick, safe, summary, events);
+    const changed = applyDue(state, state.lastTick, safe, summary, events, watch);
     if (!changed) state.lastTick = Math.min(now, state.lastTick + 1);
   }
 
@@ -591,12 +597,12 @@ function produce(state, realMs, speed) {
   state.resources.stone = credited.resources.stone;
 }
 
-function applyDue(state, now, speed, summary, events) {
+function applyDue(state, now, speed, summary, events, watch) {
   let changed = 0;
   changed += completeBuilds(state, now, summary, events);
   changed += completeResearch(state, now, summary, events);
   changed += completeTraining(state, now, summary, events);
-  changed += arriveMarches(state, now, speed, summary, events);
+  changed += arriveMarches(state, now, speed, summary, events, watch);
   changed += finishGathers(state, now, speed, summary);
   changed += returnMarches(state, now, summary, events);
   changed += resolveIncoming(state, now, speed, summary, events);
@@ -660,7 +666,7 @@ function completeTraining(state, now, summary, events) {
   return n;
 }
 
-function arriveMarches(state, now, speed, summary, events) {
+function arriveMarches(state, now, speed, summary, events, watch) {
   let n = 0;
   for (const march of state.marches) {
     if (march.phase !== "outbound" || march.arriveAt > now) continue;
@@ -685,26 +691,117 @@ function arriveMarches(state, now, speed, summary, events) {
       n += 1;
       continue;
     }
-    fightMarch(state, march, def, runtime, now, speed, summary, events);
-    march.phase = "returning";
-    march.returnAt = now + travel;
+    openOrResolveFight(state, march, def, runtime, now, speed, summary, events, watch, travel);
     n += 1;
   }
   return n;
 }
 
-function fightMarch(state, march, def, runtime, now, speed, summary, events) {
-  const enemy = scaledTroops(def, runtime);
+function battleSetupFor(state, march, def, enemy, seed, now) {
   const bonus = collectBonus(state, march.heroId, march.withDragon, now);
-  const result = resolveBattle({
-    attackerTroops: march.sent || march.troops,
+  const playerBonus = (bonus.atk || 0) + 0.5 * (bonus.def || 0) + 0.35 * (bonus.hp || 0);
+  return {
+    seed,
+    attackerTroops: cloneTroops(march.sent || march.troops),
     defenderTroops: enemy,
-    attackerBonus: bonus,
-    defenderBonus: emptyBonus(),
     wallLevel: def.wall || 0,
-    seed: (march.id * 9973 + Math.floor(march.arriveAt / 1000)) >>> 0,
-  });
-  march.troops = cloneTroops(result.attackerSurvivors);
+    playerBonus,
+    withDragon: !!march.withDragon && !!state.dragon?.named,
+    dragonPower: state.dragon?.named ? dragonPowerBonus(state.dragon) : 0,
+  };
+}
+
+function openOrResolveFight(state, march, def, runtime, now, speed, summary, events, watch, travel) {
+  const enemy = scaledTroops(def, runtime);
+  const seed = (march.id * 9973 + Math.floor(march.arriveAt / 1000)) >>> 0;
+  const live = watch && LIVE_BATTLE_TYPES.has(def.type);
+  if (live) {
+    state.liveBattle = {
+      marchId: march.id,
+      targetId: def.id,
+      targetName: def.name,
+      enemy,
+      setup: battleSetupFor(state, march, def, enemy, seed, now),
+      commands: [],
+    };
+    march.phase = "fighting";
+    events.push({ type: "live", marchId: march.id, targetName: def.name });
+    return;
+  }
+  const played = playBattle(battleSetupFor(state, march, def, enemy, seed, now), []);
+  commitFieldResult(state, march, def, runtime, battleResult(played), enemy, now, speed, summary, events, travel, false);
+}
+
+function resolvePendingLive(state, now, speed, summary, events) {
+  const live = state.liveBattle;
+  if (!live?.setup) {
+    state.liveBattle = null;
+    return;
+  }
+  const march = state.marches.find((entry) => entry.id === live.marchId);
+  const def = nodeById(live.targetId);
+  if (!march || !def || march.resolved) {
+    state.liveBattle = null;
+    return;
+  }
+  const played = playBattle(live.setup, live.commands || []);
+  const travel = Math.max(1000, march.arriveAt - march.departAt);
+  commitFieldResult(
+    state,
+    march,
+    def,
+    ensureNode(state, def.id),
+    battleResult(played),
+    live.enemy || played && {},
+    now,
+    speed,
+    summary,
+    events,
+    travel,
+    true,
+  );
+  state.liveBattle = null;
+}
+
+export function commitWatchedBattle(state, battle, now, speed) {
+  const live = state.liveBattle;
+  if (!live) return null;
+  const march = state.marches.find((entry) => entry.id === live.marchId);
+  const def = nodeById(live.targetId);
+  if (!march || !def) {
+    state.liveBattle = null;
+    return null;
+  }
+  const summary = freshSummary();
+  const events = [];
+  const travel = Math.max(1000, march.arriveAt - march.departAt);
+  const report = commitFieldResult(
+    state,
+    march,
+    def,
+    ensureNode(state, def.id),
+    battleResult(battle),
+    live.enemy,
+    now,
+    speed,
+    summary,
+    events,
+    travel,
+    false,
+  );
+  state.liveBattle = null;
+  for (const goal of applyCampaign(state)) {
+    events.push({ type: "goal", id: goal.id, title: goal.title, reward: goal.reward });
+  }
+  return { report, events, summary };
+}
+
+function commitFieldResult(state, march, def, runtime, result, enemy, now, speed, summary, events, travel, settled) {
+  if (march.resolved) return null;
+  march.resolved = true;
+  march.troops = cloneTroops(result.playerSurvivors);
+  march.phase = "returning";
+  march.returnAt = now + travel;
   const loot = {};
   if (result.win) {
     Object.assign(loot, scaledReward(def, runtime));
@@ -735,6 +832,9 @@ function fightMarch(state, march, def, runtime, now, speed, summary, events) {
     state.dragon = startDragonCooldown(state.dragon, now, speed);
     if (result.win) state.stats.dragonWins += 1;
   }
+  const sent = march.sent || march.troops;
+  const narrativeCore = battleNarrative(sent, enemy, result.win, result.wallLevel, result.wallDamage);
+  const narrative = settled ? `The fight was settled while the page was away. ${narrativeCore}` : narrativeCore;
   const report = pushReport(state, {
     at: now,
     kind: "battle",
@@ -743,24 +843,26 @@ function fightMarch(state, march, def, runtime, now, speed, summary, events) {
     targetName: def.name,
     biome: def.biome,
     typeLabel: def.lord ? `${def.lord}'s castle` : (TYPE_LABEL[def.type] || def.type),
-    narrative: result.narrative,
-    youTroops: march.sent || march.troops,
-    youLosses: result.attackerLosses,
-    youSurvivors: result.attackerSurvivors,
+    narrative,
+    youTroops: sent,
+    youLosses: result.playerLosses,
+    youSurvivors: result.playerSurvivors,
     foeTroops: enemy,
-    foeLosses: result.defenderLosses,
-    foeSurvivors: result.defenderSurvivors,
-    wallLevel: def.wall || 0,
-    wallDamage: result.wallDamage,
+    foeLosses: result.enemyLosses,
+    foeSurvivors: result.enemySurvivors,
+    wallLevel: result.wallLevel || def.wall || 0,
+    wallDamage: result.wallDamage || 0,
     loot,
     stolen: {},
     heroId: march.heroId,
     heroXp,
     withDragon: march.withDragon,
+    settled: !!settled,
   });
   const line = `${result.win ? "Victory" : "Defeat"} at ${def.name}`;
-  summary.battles.push(line);
-  events.push({ type: "battle", reportId: report.id, win: result.win, line });
+  summary.battles.push(settled ? `${line} (settled while away)` : line);
+  events.push({ type: "battle", reportId: report.id, win: result.win, line, settled: !!settled });
+  return report;
 }
 
 function finishGathers(state, now, speed, summary) {

@@ -133,6 +133,11 @@ export function ensureState(state) {
   if (!Number.isFinite(Number(state.nextRaidAt))) state.nextRaidAt = state.lastTick + 3 * 60 * 60 * 1000;
   if (!Number.isFinite(Number(state.nextGrowthAt))) state.nextGrowthAt = state.lastTick + 10 * 60 * 1000;
   state.seenIntro = !!state.seenIntro;
+  if (!state.liveBattle || typeof state.liveBattle !== "object" || !state.liveBattle.setup) {
+    state.liveBattle = null;
+  } else if (!Array.isArray(state.liveBattle.commands)) {
+    state.liveBattle.commands = [];
+  }
   return state;
 }
 

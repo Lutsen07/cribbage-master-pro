@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#12151c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Dead Lane">
+  <title>Dead Lane</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" data-screen="select">
+    <canvas id="view" aria-hidden="true"></canvas>
+
+    <div id="hud" class="hud" hidden>
+      <div class="hud-row">
+        <div class="squad-block">
+          <span class="kicker">Squad</span>
+          <span id="squad-num">0</span>
+        </div>
+        <div class="stage-block">
+          <span id="stage-label" class="stage-label">Lane</span>
+          <div class="track"><div id="progress"></div></div>
+        </div>
+      </div>
+      <div id="bossbar" class="bossbar" hidden>
+        <span id="boss-name">Boss</span>
+        <div class="track boss-track"><div id="boss-fill"></div></div>
+      </div>
+      <p id="steer-hint">Drag to steer</p>
+    </div>
+
+    <section id="select" class="screen">
+      <header class="brand">
+        <div>
+          <p class="eyebrow">One thumb lane</p>
+          <h1>Dead <span>Lane</span></h1>
+        </div>
+        <p class="coins" aria-label="Coins"><span class="coin" aria-hidden="true"></span><span id="coin-count">0</span></p>
+      </header>
+      <p class="lede">The squad runs and fires on its own. Drag anywhere to pick a side. Good gates grow the crowd. Red gates do not.</p>
+      <div id="stage-grid" class="stage-grid"></div>
+      <div class="dock">
+        <button type="button" id="open-armory">Armory</button>
+      </div>
+    </section>
+
+    <section id="upgrades" class="screen" hidden>
+      <header class="brand">
+        <div>
+          <p class="eyebrow">Between runs</p>
+          <h2>Armory</h2>
+        </div>
+        <p class="coins" aria-label="Coins"><span class="coin" aria-hidden="true"></span><span id="armory-coins">0</span></p>
+      </header>
+      <div id="upgrade-list" class="upgrade-list"></div>
+      <div class="dock">
+        <button type="button" id="close-armory">Back to stages</button>
+      </div>
+    </section>
+
+    <section id="result" class="screen result" hidden>
+      <div class="result-card">
+        <p class="eyebrow" id="result-kicker">Lane</p>
+        <h2 id="result-title">Lane clear</h2>
+        <p id="result-stars" class="stars big">☆☆☆</p>
+        <p id="result-copy"></p>
+        <p id="result-coins" class="result-coins"></p>
+      </div>
+      <div class="dock stack">
+        <button type="button" id="result-next">Next lane</button>
+        <button type="button" id="result-retry">Run it back</button>
+        <button type="button" id="result-armory">Armory</button>
+        <button type="button" id="result-stages" class="ghost">Stage list</button>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="./js/game.js"></script>
+  <noscript>Dead Lane needs JavaScript.</noscript>
+</body>
+</html>

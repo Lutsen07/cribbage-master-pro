@@ -14,7 +14,7 @@ import {
   cardById,
   SAVE_VERSION,
   SCHEMA_VERSION,
-} from "./data.js?v=polish9s";
+} from "./data.js?v=polish9w";
 
 export { SAVE_VERSION, SCHEMA_VERSION };
 

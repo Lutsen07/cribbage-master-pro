@@ -1,6 +1,6 @@
-import { playSound } from "./audio.js?v=polish9s";
-import { castSvg, shortFor } from "./cast.js?v=polish9s";
-import { SPACES, GROUPS } from "./data.js?v=polish9s";
+import { playSound } from "./audio.js?v=polish9w";
+import { castSvg, shortFor } from "./cast.js?v=polish9w";
+import { SPACES, GROUPS } from "./data.js?v=polish9w";
 
 let shortTimer = 0;
 let shortRetry = 0;
@@ -550,49 +550,62 @@ export function playFx(fx, fewer) {
     const index = builtSpace(after, hotel, fx.lines);
     if (!quiet && host) {
       const raw = spacePoint(index);
-      const liftY = raw.y > window.innerHeight - 92 ? raw.y - 58 : raw.y - 10;
-      const p = onScreen({ x: raw.x, y: liftY }, 78);
-      const rise = Math.min(132, Math.max(78, p.y - 64));
+      const p = inward({ x: raw.x, y: raw.y - 28 }, hotel ? 156 : 132);
+      const rise = Math.min(168, Math.max(108, p.y - 72));
       const marks = document.querySelector(`[data-space="${index}"] .houses`);
       marks?.classList.add("fx-hold");
       if (hotel) {
         for (let i = 0; i < 4; i++) {
           const h = document.createElement("i");
           h.className = "fx-house merge";
-          const spread = 26;
+          const spread = 92;
           h.style.left = `${p.x + (i - 1.5) * spread}px`;
-          h.style.top = `${p.y - 78}px`;
+          h.style.top = `${p.y - 10}px`;
           host.appendChild(h);
+          const inwardX = (1.5 - i) * spread;
           h.animate([
-            { transform: "translate(-50%, -90%) scale(0.55) rotate(-12deg)", opacity: 0 },
-            { transform: "translate(-50%, -50%) scale(1.08) rotate(0deg)", opacity: 1, offset: 0.32 },
-            { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.52 },
-            { transform: `translate(calc(-50% + ${(1.5 - i) * spread}px), calc(-50% + 62px)) scale(0.42) rotate(${i % 2 ? 18 : -18}deg)`, opacity: 1 },
-          ], { duration: 620, delay: i * 16, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-          window.setTimeout(() => h.remove(), 680);
+            { transform: "translate(-50%, -140%) scale(0.78) rotate(-10deg)", opacity: 0, offset: 0 },
+            { transform: "translate(-50%, -50%) scale(1.08) rotate(0deg)", opacity: 1, offset: 0.16 },
+            { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.46 },
+            { transform: `translate(calc(-50% + ${inwardX * 0.58}px), calc(-50% + 6px)) scale(0.96) rotate(${i % 2 ? 6 : -6}deg)`, opacity: 1, offset: 0.74 },
+            { transform: `translate(calc(-50% + ${inwardX}px), calc(-50% + 12px)) scale(0.34) rotate(${i % 2 ? 8 : -8}deg)`, opacity: 0.18, offset: 1 },
+          ], { duration: 1180, delay: i * 24, easing: "linear", fill: "both" });
+          window.setTimeout(() => h.remove(), 1180 + i * 24);
         }
       }
-      const drop = document.createElement("i");
-      drop.className = hotel ? "fx-hotel" : "fx-house";
-      drop.style.left = `${p.x}px`;
-      drop.style.top = `${p.y}px`;
-      host.appendChild(drop);
-      drop.animate([
-        { transform: `translate(-50%, calc(-50% - ${rise}px)) scale(0.7, 1.28) rotate(-8deg)`, opacity: 0.15, offset: 0 },
-        { transform: "translate(-50%, -28%) scale(1.22, 0.72) rotate(3deg)", opacity: 1, offset: 0.74 },
-        { transform: "translate(-50%, -50%) scale(1, 1) rotate(0deg)", opacity: 1, offset: 1 },
-      ], { duration: hotel ? 500 : 700, delay: hotel ? 540 : 0, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" });
-      const puff = document.createElement("i");
-      puff.className = "fx-puff";
-      puff.style.left = `${p.x}px`;
-      puff.style.top = `${p.y}px`;
-      puff.style.animationDelay = hotel ? "980ms" : "640ms";
-      host.appendChild(puff);
-      window.setTimeout(() => {
-        drop.remove();
-        puff.remove();
-        marks?.classList.remove("fx-hold");
-      }, hotel ? 1160 : 1140);
+      const dropBuilding = () => {
+        const drop = document.createElement("i");
+        drop.className = hotel ? "fx-hotel" : "fx-house";
+        drop.style.left = `${p.x}px`;
+        drop.style.top = `${p.y}px`;
+        host.appendChild(drop);
+        drop.animate([
+          { transform: `translate(-50%, calc(-50% - ${rise}px)) scale(0.62, 1.36) rotate(-10deg)`, opacity: 0.2, offset: 0 },
+          { transform: "translate(-50%, -42%) scale(0.9, 1.14) rotate(-4deg)", opacity: 1, offset: 0.4 },
+          { transform: "translate(-50%, -8%) scale(1.46, 0.5) rotate(5deg)", opacity: 1, offset: 0.6 },
+          { transform: "translate(-50%, -8%) scale(1.4, 0.56) rotate(3deg)", opacity: 1, offset: 0.74 },
+          { transform: "translate(-50%, -62%) scale(0.88, 1.16) rotate(-3deg)", opacity: 1, offset: 0.88 },
+          { transform: "translate(-50%, -50%) scale(1, 1) rotate(0deg)", opacity: 1, offset: 1 },
+        ], { duration: hotel ? 860 : 820, easing: "linear", fill: "forwards" });
+        const puffY = p.y + (hotel ? 70 : 56);
+        const puffs = [];
+        for (let i = 0; i < 3; i++) {
+          const puff = document.createElement("i");
+          puff.className = "fx-puff";
+          puff.style.left = `${p.x + (i - 1) * 34}px`;
+          puff.style.top = `${puffY}px`;
+          puff.style.animationDelay = `${(hotel ? 520 : 500) + i * 36}ms`;
+          host.appendChild(puff);
+          puffs.push(puff);
+        }
+        window.setTimeout(() => {
+          drop.remove();
+          puffs.forEach((puff) => puff.remove());
+        }, hotel ? 1280 : 1220);
+      };
+      if (hotel) window.setTimeout(dropBuilding, 1260);
+      else dropBuilding();
+      window.setTimeout(() => marks?.classList.remove("fx-hold"), hotel ? 2680 : 1220);
     }
     laterShort(hotel ? "hotel" : "build", fewer);
   } else if (fx.kind === "mortgage") {

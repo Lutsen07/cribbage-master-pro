@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish9s";
+} from "./data.js?v=polish9w";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish9s";
-import { tokenSvg } from "./tokens.js?v=polish9s";
-import { landingMessage } from "./landing.js?v=polish9s";
-import { boardTileLabel } from "./board-label.js?v=polish9s";
-import { noticesFromLog } from "./notices.js?v=polish9s";
-import { die3d } from "./dice3d.js?v=polish9s";
-import { pieceHtml } from "./pieces.js?v=polish9s";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9s";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9s";
-import { castSvg } from "./cast.js?v=polish9s";
+} from "./engine.js?v=polish9w";
+import { tokenSvg } from "./tokens.js?v=polish9w";
+import { landingMessage } from "./landing.js?v=polish9w";
+import { boardTileLabel } from "./board-label.js?v=polish9w";
+import { noticesFromLog } from "./notices.js?v=polish9w";
+import { die3d } from "./dice3d.js?v=polish9w";
+import { pieceHtml } from "./pieces.js?v=polish9w";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9w";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9w";
+import { castSvg } from "./cast.js?v=polish9w";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -152,11 +152,11 @@ function dispatch(action) {
 }
 
 function boardFxBusy() {
-  return !!pendingFx || !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-spark, #fx-layer .fx-spark-ring");
+  return !!pendingFx || !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-spark, #fx-layer .fx-spark-ring, #fx-layer .fx-puff");
 }
 
 function fxLayerBusy() {
-  return !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-bars, #fx-layer .fx-spark, #fx-layer .fx-spark-ring");
+  return !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-bars, #fx-layer .fx-spark, #fx-layer .fx-spark-ring, #fx-layer .fx-puff");
 }
 
 function flushFx() {
@@ -168,7 +168,7 @@ function flushFx() {
     const started = performance.now();
     const settle = () => {
       if (!state) return;
-      if (fxLayerBusy() && performance.now() - started < 1400) {
+      if (fxLayerBusy() && performance.now() - started < 2800) {
         window.setTimeout(settle, 50);
         return;
       }
@@ -1731,5 +1731,5 @@ window.addEventListener("landlord-card-revealed", () => {
 });
 
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish9s").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9w").then((mod) => mod.runShowcase());
 }

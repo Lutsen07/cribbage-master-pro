@@ -835,31 +835,39 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   animation: go-spin 0.9s cubic-bezier(.2,.8,.2,1);
 }
 @keyframes go-spin { from { transform: rotate(-40deg) scale(0.6); opacity: 0; } to { transform: rotate(20deg) scale(1); opacity: 1; } }
-.fx-house, .fx-hotel { width: 72px; height: 54px; background: linear-gradient(#3ee08a, #1e8449 55%, #146c3a); border-radius: 4px; box-shadow: 0 8px 0 #0e4d28, inset 10px 0 0 rgba(255,255,255,0.22); transform: translate(-50%, -50%); }
-.fx-house.merge { width: 54px; height: 42px; }
+.fx-house, .fx-hotel { width: 112px; height: 78px; background: linear-gradient(#3ee08a, #1e8449 55%, #146c3a); border: 3px solid #0e3d24; border-radius: 6px; box-shadow: 0 10px 0 #0e4d28, inset 12px 0 0 rgba(255,255,255,0.22); transform: translate(-50%, -50%); }
+.fx-house.merge { width: 96px; height: 70px; opacity: 0; }
 .fx-house::before, .fx-hotel::before {
-  content: ""; position: absolute; left: 50%; top: -18px; width: 0; height: 0;
-  margin-left: -30px; background: none; clip-path: none;
-  border-left: 30px solid transparent; border-right: 30px solid transparent;
-  border-bottom: 20px solid #f4efe4;
-  filter: drop-shadow(0 0 0 #1c1915);
+  content: ""; position: absolute; left: 50%; top: -28px; width: 0; height: 0;
+  margin-left: -48px; background: none; clip-path: none;
+  border-left: 48px solid transparent; border-right: 48px solid transparent;
+  border-bottom: 30px solid #f4efe4;
+  filter: drop-shadow(0 2px 0 #1c1915);
+}
+.fx-house.merge::before {
+  top: -26px; margin-left: -42px;
+  border-left-width: 42px; border-right-width: 42px; border-bottom-width: 28px;
 }
 .fx-house::after, .fx-hotel::after {
   content: ""; position: absolute; left: 18%; right: 18%; top: 28%; height: 28%;
   background: linear-gradient(#fff6d0, #e0b13a);
   border: 2px solid #1c1915; border-radius: 2px;
 }
-.fx-hotel { width: 92px; height: 62px; background: linear-gradient(#f08a8a, #9b2226 58%, #6e1519); }
-.fx-hotel::before { border-bottom-color: #f6d0c8; margin-left: -38px; border-left-width: 38px; border-right-width: 38px; }
+.fx-hotel { width: 148px; height: 94px; background: linear-gradient(#f08a8a, #9b2226 58%, #6e1519); border-color: #5a1014; }
+.fx-hotel::before { top: -32px; border-bottom-color: #f6d0c8; margin-left: -62px; border-left-width: 62px; border-right-width: 62px; border-bottom-width: 34px; }
 .fx-puff {
-  width: 36px; height: 16px; border-radius: 50%; background: rgba(255,255,255,0.7);
+  width: 92px; height: 34px; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255,250,236,0.98), rgba(232,210,164,0.78) 46%, rgba(255,255,255,0) 76%);
+  box-shadow: 0 0 16px rgba(255,244,214,0.7);
   transform: translate(-50%, -20%);
   opacity: 0;
-  animation: puff 0.5s cubic-bezier(.2,.8,.2,1) forwards;
+  z-index: 19;
+  animation: puff 0.56s cubic-bezier(.2,.8,.2,1) forwards;
 }
 @keyframes puff {
-  0% { transform: translate(-50%, -20%) scale(0.6); opacity: 0.85; }
-  to { transform: translate(-50%, -80%) scale(1.8); opacity: 0; }
+  0% { transform: translate(-50%, -10%) scale(0.45); opacity: 0.95; }
+  55% { transform: translate(-50%, -55%) scale(1.35); opacity: 0.82; }
+  to { transform: translate(-50%, -95%) scale(1.9); opacity: 0; }
 }
 .fx-spark {
   width: 42px; height: 42px; border-radius: 0;

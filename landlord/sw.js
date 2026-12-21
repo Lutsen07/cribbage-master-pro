@@ -1,5 +1,5 @@
-/* Landlord offline cache. Scope is this folder only. */
-const CACHE = "landlord-v3";
+/* Landlord offline cache. Scope is this folder only. Network first, cache only when offline. */
+const CACHE = "landlord-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -35,16 +35,16 @@ self.addEventListener("fetch", (event) => {
   const scopePath = new URL(self.registration.scope).pathname;
   if (url.origin !== self.location.origin || !url.pathname.startsWith(scopePath)) return;
   event.respondWith(
-    caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: true });
-      if (cached) return cached;
-      try {
-        const res = await fetch(req);
-        if (res && res.ok && res.type === "basic") cache.put(req, res.clone());
-        return res;
-      } catch {
-        return cached || new Response("offline", { status: 503 });
+    fetch(req).then((res) => {
+      if (res && res.ok && res.type === "basic") {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(req, copy));
       }
-    }),
+      return res;
+    }).catch(() =>
+      caches.open(CACHE).then((cache) =>
+        cache.match(req, { ignoreSearch: true }).then((cached) => cached || new Response("offline", { status: 503 })),
+      ),
+    ),
   );
 });

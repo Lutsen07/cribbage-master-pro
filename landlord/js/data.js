@@ -14,6 +14,7 @@
 
 export const DATA_VERSION = 1;
 export const SAVE_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const RULES = {
   startCash: 1500,

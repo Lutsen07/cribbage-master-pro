@@ -12,6 +12,7 @@ import {
   apply,
   serialize,
   deserialize,
+  migrate,
   auctionActorId,
   rentFor,
   buildCheck,
@@ -21,7 +22,9 @@ import {
 import { tokenSvg } from "./tokens.js";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
+const BACKUP_KEY = "landlord-save-backup";
 const PREVIEW = !!window.LANDLORD_PREVIEW;
+let saveNotice = "";
 
 const setupEl = document.getElementById("setup");
 const gameEl = document.getElementById("game");
@@ -53,12 +56,19 @@ function save() {
   localStorage.setItem(SAVE_KEY, serialize(state));
 }
 
+function backupRawSave(raw) {
+  if (!raw) return;
+  localStorage.setItem(BACKUP_KEY, raw);
+}
+
 function load() {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return null;
   try {
-    return deserialize(raw);
+    return migrate(deserialize(raw));
   } catch {
+    backupRawSave(raw);
+    saveNotice = "The saved game could not be loaded. A backup was kept.";
     return null;
   }
 }
@@ -102,6 +112,7 @@ function renderSetup() {
     <div class="setup-scroll">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
       <h1>Landlord</h1>
+      ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
       <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
       <div class="setup-row" id="count-row">
         ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
@@ -812,11 +823,19 @@ window.addEventListener("orientationchange", () => {
   fitBoard();
 });
 
+const savedRaw = localStorage.getItem(SAVE_KEY);
 const saved = load();
 if (saved && saved.phase !== "gameover") {
   state = saved;
 }
-render();
+try {
+  render();
+} catch {
+  if (savedRaw) backupRawSave(savedRaw);
+  state = null;
+  saveNotice = "The saved game could not be shown. A backup was kept.";
+  renderSetup();
+}
 
 if (!PREVIEW && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});

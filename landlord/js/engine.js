@@ -13,9 +13,10 @@ import {
   PROPERTY_INDEXES,
   cardById,
   SAVE_VERSION,
+  SCHEMA_VERSION,
 } from "./data.js";
 
-export { SAVE_VERSION };
+export { SAVE_VERSION, SCHEMA_VERSION };
 
 const STREET_GROUPS = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue"];
 
@@ -631,6 +632,7 @@ export function createGame(setup) {
   for (const i of PROPERTY_INDEXES) props[i] = { owner: null, houses: 0, mortgaged: false };
   const state = {
     saveVersion: SAVE_VERSION,
+    schemaVersion: SCHEMA_VERSION,
     settings: { freeParkingPot: !!setup.freeParkingPot },
     players,
     currentIndex: 0,
@@ -1384,13 +1386,85 @@ function executeTrade(state) {
 
 export function serialize(state) {
   const copy = clone(state);
+  copy.schemaVersion = SCHEMA_VERSION;
+  copy.saveVersion = copy.saveVersion ?? SAVE_VERSION;
   return JSON.stringify(copy);
 }
 
-export function deserialize(raw) {
-  const state = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!state || state.saveVersion !== SAVE_VERSION) throw new Error("Save version mismatch.");
+function fill(target, key, value) {
+  if (target[key] === undefined) target[key] = value;
+}
+
+export function migrate(raw) {
+  const state = typeof raw === "string" ? JSON.parse(raw) : clone(raw);
+  if (!state || typeof state !== "object" || Array.isArray(state)) {
+    throw new Error("Save is not readable.");
+  }
+  if (!Array.isArray(state.players) || state.players.length < 2) {
+    throw new Error("Save is missing players.");
+  }
+  fill(state, "saveVersion", SAVE_VERSION);
+  fill(state, "schemaVersion", 1);
+  if (!state.settings || typeof state.settings !== "object") state.settings = {};
+  fill(state.settings, "freeParkingPot", false);
+  state.players.forEach((player, i) => {
+    if (!player || typeof player !== "object") throw new Error("Save has a damaged player.");
+    fill(player, "id", i);
+    fill(player, "name", `Player ${i + 1}`);
+    fill(player, "token", "scottie");
+    fill(player, "color", "#c0392b");
+    fill(player, "cash", RULES.startCash);
+    fill(player, "position", 0);
+    fill(player, "inJail", false);
+    fill(player, "jailTurns", 0);
+    fill(player, "bankrupt", false);
+    fill(player, "jailCards", []);
+  });
+  fill(state, "currentIndex", 0);
+  fill(state, "phase", "roll");
+  if (!state.props || typeof state.props !== "object") state.props = {};
+  for (const i of PROPERTY_INDEXES) {
+    if (!state.props[i] || typeof state.props[i] !== "object") {
+      state.props[i] = { owner: null, houses: 0, mortgaged: false };
+    } else {
+      fill(state.props[i], "owner", null);
+      fill(state.props[i], "houses", 0);
+      fill(state.props[i], "mortgaged", false);
+    }
+  }
+  fill(state, "housesLeft", RULES.housesInBank);
+  fill(state, "hotelsLeft", RULES.hotelsInBank);
+  fill(state, "chance", CHANCE_CARDS.map((c) => c.id));
+  fill(state, "chest", CHEST_CARDS.map((c) => c.id));
+  fill(state, "bankCash", 0);
+  fill(state, "pot", 0);
+  fill(state, "dice", null);
+  fill(state, "doublesCount", 0);
+  fill(state, "extraRoll", false);
+  fill(state, "pending", null);
+  fill(state, "debt", null);
+  fill(state, "auction", null);
+  fill(state, "trade", null);
+  fill(state, "winnerId", null);
+  fill(state, "log", []);
+  fill(state, "message", "");
+  fill(state, "rngState", 1);
+  fill(state, "forcedDice", []);
+  fill(state, "utilityDice", null);
+  fill(state, "rentMultiplier", 1);
+  fill(state, "forceUtilityTen", false);
+  fill(state, "collectQueue", null);
+  fill(state, "collectEach", null);
+  fill(state, "bankAuctionQueue", null);
+  fill(state, "startCashIssued", RULES.startCash * state.players.length);
+  fill(state, "turnLogStart", 0);
+  fill(state, "rollNote", "");
+  state.schemaVersion = SCHEMA_VERSION;
   return state;
+}
+
+export function deserialize(raw) {
+  return migrate(raw);
 }
 
 export function publicView(state) {

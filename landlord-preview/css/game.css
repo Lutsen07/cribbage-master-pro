@@ -12,8 +12,12 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0;
-  height: 100%;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  max-height: var(--app-height, 100dvh);
   overflow: hidden;
+  position: fixed;
+  inset: 0;
   overscroll-behavior: none;
   touch-action: manipulation;
   background: var(--felt-deep);
@@ -40,15 +44,29 @@ button.primary {
 }
 button.danger { background: #f1c0b8; }
 button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(255,255,255,0.35); }
-#app, .setup, .game { height: 100%; }
+#app, .setup, .game {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
 [hidden] { display: none !important; }
 .setup {
   height: 100%;
-  overflow: auto;
-  padding: 18px 22px 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 0;
   color: #f7f1e6;
 }
-.setup h1 { margin: 0 0 4px; font-size: 42px; letter-spacing: 0.02em; }
+.setup-scroll { flex: 1; min-height: 0; overflow: auto; }
+.setup-bar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 10px;
+  padding: 8px 0 10px;
+  background: #123126;
+}
+.setup h1 { margin: 0 0 4px; font-size: 32px; letter-spacing: 0.02em; }
 .preview-label {
   display: inline-block;
   margin: 0 0 10px;
@@ -70,8 +88,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   align-items: center;
   background: rgba(255,255,255,0.08);
   border-radius: 16px;
-  padding: 10px;
-  margin-bottom: 10px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
 }
 .player-setup input {
   min-height: 48px;
@@ -82,8 +100,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 }
 .token-picks { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .token-picks button {
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
   padding: 4px;
   display: grid;
   place-items: center;
@@ -114,15 +132,22 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
   gap: 10px;
   padding: 8px 10px 10px;
 }
-.board {
+.board-slot {
+  min-width: 0;
+  min-height: 0;
   height: 100%;
-  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.board {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
-  margin: 0 auto;
+  max-height: 100%;
   display: grid;
   grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
   grid-template-rows: 1.35fr repeat(9, 1fr) 1.35fr;
@@ -200,21 +225,58 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   text-align: center;
   padding: 12px;
 }
-.center h2 { margin: 0; font-size: 42px; letter-spacing: 0.08em; }
+.center h2 { margin: 0; font-size: 36px; letter-spacing: 0.08em; }
 .center p { margin: 6px 0 0; font-weight: 700; }
+.dice-stage { margin-top: 8px; text-align: center; }
+.dice-pair { display: flex; gap: 16px; justify-content: center; }
+.die {
+  width: 72px;
+  height: 72px;
+  background: #fffdf8;
+  border: 3px solid #1c1915;
+  border-radius: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 8px;
+  box-shadow: 0 4px 0 #cbb892;
+}
+.die .pip { width: 12px; height: 12px; border-radius: 50%; margin: auto; background: transparent; }
+.die .pip.on { background: #1c1915; }
+.dice-stage.idle .die { opacity: 0.35; }
+.dice-readout { margin: 8px 0 0; font-size: 22px; font-weight: 800; color: #1b4332; }
+.dice-stage.tumbling .die { animation: tumble 0.7s ease-in-out; }
+.dice-stage.tumbling .die:nth-child(2) { animation-delay: 0.06s; }
+@keyframes tumble {
+  0% { transform: rotate(0deg) translateY(0); }
+  25% { transform: rotate(18deg) translateY(-8px); }
+  50% { transform: rotate(-14deg) translateY(4px); }
+  75% { transform: rotate(10deg) translateY(-3px); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dice-stage.tumbling .die { animation: none; }
+}
+@media (max-width: 1100px) {
+  .die { width: 58px; height: 58px; }
+  .dice-readout { font-size: 18px; }
+}
 .side {
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
   color: #f7f1e6;
+  overflow: hidden;
 }
 .players {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: auto;
-  max-height: 42%;
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-height: 0;
 }
 .prow {
   display: grid;
@@ -251,6 +313,55 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   font-weight: 700;
   min-height: 64px;
 }
+.pay-log {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.trade-summary { margin: 0; font-size: 16px; font-weight: 700; }
+.trade-props { display: flex; flex-wrap: wrap; gap: 8px; }
+.trade-prop {
+  flex: 1 1 calc(50% - 8px);
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 56px;
+  padding: 8px 12px 8px 16px;
+  font-size: 16px;
+  border-left: 6px solid var(--strip, #5d6d7e);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.trade-prop.on { background: #e9c46a; }
+.sheet-sticky {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.sheet-sticky .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+.sheet-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  background: #f7f1e6;
+}
+.sheet-foot button { flex: 1 1 140px; }
+.sheet-close {
+  flex: 0 0 auto;
+  background: #e9c46a;
+  width: 100%;
+  margin-top: 8px;
+}
 .actions { display: flex; flex-direction: column; gap: 8px; }
 .actions .row { display: flex; gap: 8px; }
 .actions .row button { flex: 1; }
@@ -258,16 +369,21 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .overlay {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: var(--app-height, 100dvh);
   background: rgba(8, 16, 12, 0.55);
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 10px;
   z-index: 5;
+  overflow: hidden;
 }
 .sheet {
   width: min(560px, 100%);
-  max-height: 92%;
-  overflow: auto;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: #f7f1e6;
   color: #1c1915;
   border-radius: 18px;
@@ -277,6 +393,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .deed-bar { height: 18px; border-radius: 6px; margin-bottom: 8px; }
 .sheet table { width: 100%; border-collapse: collapse; }
 .sheet td { padding: 4px 0; border-bottom: 1px solid #e4dccb; }
+.sheet tr.current-rent td { font-weight: 800; background: #e9c46a; }
 .hold-group { margin: 10px 0; }
 .hold-group h3 { margin: 0 0 4px; font-size: 15px; }
 .hold-item {
@@ -293,7 +410,51 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .winner { text-align: center; }
 .winner h2 { font-size: 36px; }
 @media (max-width: 1100px) {
-  .stage { grid-template-columns: minmax(0, 1fr) 280px; }
-  .center h2 { font-size: 32px; }
+  .stage { grid-template-columns: minmax(0, 1fr) 270px; }
+  .center h2 { font-size: 28px; }
   .space { font-size: 8px; }
+  .banner .who { font-size: 18px; }
+}
+@media (orientation: landscape) and (max-height: 800px) {
+  .banner { min-height: 48px; padding: 4px 10px; }
+  .banner .who, .banner .cash { font-size: 18px; }
+  .stage { gap: 8px; padding: 6px 8px 8px; }
+  .prow { min-height: 44px; padding: 4px 8px; }
+  .players { gap: 4px; }
+  .prompt { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+  button.primary { min-height: 52px; font-size: 18px; }
+  .die { width: 52px; height: 52px; padding: 6px; }
+  .die .pip { width: 9px; height: 9px; }
+  .dice-readout { font-size: 16px; margin-top: 4px; }
+  .center h2 { font-size: 24px; }
+  .rules-flag { font-size: 12px; }
+  #new-game { min-height: 44px; }
+}
+.rotate-msg {
+  display: none;
+}
+@media (orientation: portrait) {
+  #app,
+  .overlay {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+  .rotate-msg {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: var(--app-height, 100dvh);
+    margin: 0;
+    padding: 24px;
+    background: #123126;
+    color: #f7f1e6;
+    font-size: clamp(36px, 8vw, 64px);
+    font-weight: 800;
+    line-height: 1.15;
+    text-align: center;
+    z-index: 20;
+    overflow: hidden;
+  }
 }

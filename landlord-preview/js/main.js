@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish6";
+} from "./data.js?v=polish7";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish6";
-import { tokenSvg } from "./tokens.js?v=polish6";
-import { landingMessage } from "./landing.js?v=polish6";
-import { boardTileLabel } from "./board-label.js?v=polish6";
-import { noticesFromLog } from "./notices.js?v=polish6";
-import { die3d } from "./dice3d.js?v=polish6";
-import { pieceHtml } from "./pieces.js?v=polish6";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish6";
-import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish6";
-import { castSvg } from "./cast.js?v=polish6";
+} from "./engine.js?v=polish7";
+import { tokenSvg } from "./tokens.js?v=polish7";
+import { landingMessage } from "./landing.js?v=polish7";
+import { boardTileLabel } from "./board-label.js?v=polish7";
+import { noticesFromLog } from "./notices.js?v=polish7";
+import { die3d } from "./dice3d.js?v=polish7";
+import { pieceHtml } from "./pieces.js?v=polish7";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish7";
+import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish7";
+import { castSvg } from "./cast.js?v=polish7";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -371,6 +371,8 @@ function fitBoard() {
   fitSpaceText();
   fitRentLabels();
   fitTokens();
+  fitSpaceText();
+  clampSpaceText();
 }
 
 function tokenTarget(short, count) {
@@ -446,15 +448,32 @@ function fitTokens() {
     const wide = box.width >= box.height;
     let originX;
     let originY;
-    if (wide) {
+    if (copy) {
+      const textW = Math.min(box.width * 0.46, Math.max(52, box.width - clusterW - 8));
+      copy.style.position = "absolute";
+      copy.style.left = `${pad}px`;
+      copy.style.top = `${pad}px`;
+      copy.style.width = `${Math.floor(textW)}px`;
+      copy.style.height = `${Math.floor(box.height - pad * 2)}px`;
+      const freeX = textW + 4;
+      const freeW = box.width - freeX - pad;
+      const freeH = box.height - pad * 2;
+      if (n >= 2 && n <= 4) {
+        size = Math.max(Math.floor(short * 0.40), Math.min(size, Math.floor((freeW - 2) / 2), Math.floor((freeH - 2) / Math.ceil(n / 2))));
+        stepX = size + 1;
+        stepY = size + 1;
+      } else if (n === 1) {
+        size = Math.max(Math.floor(short * 0.40), Math.min(size, Math.floor(freeW), Math.floor(freeH)));
+      }
+      const placedW = size + stepX * ((n >= 2 && n <= 4 ? 2 : n) - 1);
+      const placedH = size + stepY * ((n >= 2 && n <= 4 ? Math.ceil(n / 2) : 1) - 1);
+      originX = freeX + Math.max(0, (freeW - placedW) / 2);
+      originY = pad + Math.max(0, (freeH - placedH) / 2);
+    } else if (wide) {
       originX = box.width - clusterW - pad;
       originY = Math.max(pad, (box.height - clusterH) / 2);
-      if (copy) {
+      if (false) {
         copy.style.position = "absolute";
-        copy.style.left = `${pad}px`;
-        copy.style.top = `${pad}px`;
-        copy.style.bottom = `${pad}px`;
-        copy.style.width = `${Math.max(28, Math.floor(originX - pad - 2))}px`;
       } else {
         for (const label of labels) {
           if (label.classList.contains("bar")) continue;
@@ -503,6 +522,37 @@ function fitTokens() {
       if (n >= 5) piece.style.transform = `rotate(${(i - (n - 1) / 2) * 8}deg)`;
       else piece.style.transform = "";
     });
+  }
+}
+
+function clampSpaceText() {
+  for (const space of boardEl.querySelectorAll(".space")) {
+    const sr = space.getBoundingClientRect();
+    const nodes = [...space.querySelectorAll(".nm, .pr, .corner-copy")];
+    let guard = 0;
+    while (guard++ < 16) {
+      let overflow = false;
+      for (const el of nodes) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          if (node.textContent.trim()) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const r of range.getClientRects()) {
+              if (r.width < 0.5 || r.height < 0.5) continue;
+              if (r.left < sr.left + 1 || r.right > sr.right - 1 || r.top < sr.top + 1 || r.bottom > sr.bottom - 1) overflow = true;
+            }
+          }
+          node = walker.nextNode();
+        }
+      }
+      if (!overflow) break;
+      for (const el of nodes) {
+        const size = parseFloat(getComputedStyle(el).fontSize) || 12;
+        el.style.fontSize = `${Math.max(8, size - 0.5)}px`;
+      }
+    }
   }
 }
 
@@ -597,10 +647,6 @@ function renderBoard() {
   }
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
-      <svg class="skyline" viewBox="0 0 640 180" aria-hidden="true">
-        <path d="M0 180V118h28v-36h22v36h18V78h34v40h16V96h26v22h20V64h18v18h14V48h30v70h16V86h24v32h22V70h36v48h18V92h28v26h20V58h16v28h22v32h26V80h30v38h18v-22h24v84z" fill="rgba(233,196,106,0.16)"/>
-      </svg>
-      <div class="emblem-word">LANDLORD</div>
       <h2>LANDLORD</h2>
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : ""}</p>
     </div>
@@ -645,9 +691,10 @@ function diceHtml() {
   return `<div class="dice-stage${idle}" id="dice-stage">
     <button type="button" class="dice-tray" id="dice-roll" aria-label="Roll the dice">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
-      <div class="dice-total" id="dice-total" ${state.dice ? "" : "hidden"}>${total}</div>
+      <div class="dice-total" id="dice-total">${state.dice ? total : "–"}</div>
     </button>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
+    <p class="plaza-wordmark">LANDLORD</p>
   </div>`;
 }
 
@@ -724,7 +771,10 @@ function renderPlayers() {
         return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${escapeAttr(sp.shortName)}</b><em>${mark}</em></button>`;
       }).join("")
       : `<span class="owned-empty">No properties yet</span>`;
-    strip.innerHTML = `<div class="owned-head">Your properties</div><div class="owned-cards">${cards}</div>`;
+    strip.hidden = owned.length === 0;
+    strip.innerHTML = owned.length
+      ? `<div class="owned-head">Your properties</div><div class="owned-cards">${cards}</div>`
+      : "";
   }
 }
 

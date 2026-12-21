@@ -49,7 +49,8 @@ async function inspect(page) {
       }
       const count = state.players.filter((x) => !x.bankrupt && x.position === p.position).length;
       const short = Math.min(sr.width, sr.height);
-      const need = count <= 1 ? 0.60 : count <= 4 ? 0.45 : 0.34;
+      const corner = cornerSet.has(p.position);
+      const need = count <= 1 ? (corner ? 0.40 : 0.60) : count <= 4 ? (corner ? 0.40 : 0.45) : 0.34;
       if (pr.width < short * need - 0.75 || pr.height < short * need - 0.75) {
         bad.push({ id: p.id, reason: "under-size", pos: p.position, count, w: pr.width, h: pr.height, short, need: short * need });
       }

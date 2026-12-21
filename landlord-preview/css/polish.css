@@ -75,28 +75,21 @@
 }
 .center { position: relative; }
 .center h2, .center p { display: none; }
-.center .skyline {
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 8%;
-  width: 92%;
-  height: 46%;
-  opacity: 1;
-  pointer-events: none;
+.center {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255,255,255,0.07), transparent 42%),
+    radial-gradient(circle at 50% 50%, transparent 46%, rgba(0,0,0,0.28) 100%),
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 8px),
+    linear-gradient(180deg, #1c6b4c, #0e3a2a);
 }
-.center .emblem-word {
-  position: absolute;
-  left: 50%;
-  top: 34%;
-  transform: translate(-50%, -50%);
-  font-size: clamp(52px, 8vw, 112px);
+.plaza-wordmark {
+  margin: 8px 0 0;
+  text-align: center;
   font-weight: 800;
-  letter-spacing: 0.22em;
-  color: rgba(244, 239, 228, 0.28);
-  text-shadow: 0 2px 0 rgba(255,255,255,0.1), 0 -2px 0 rgba(0,0,0,0.32);
-  pointer-events: none;
-  white-space: nowrap;
+  letter-spacing: 0.28em;
+  font-size: 22px;
+  color: rgba(244, 239, 228, 0.88);
+  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
 }
 .center-ui {
   position: absolute;
@@ -146,9 +139,10 @@
 .dice-stage.idle .die { opacity: 1; }
 .dice-tray {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 8px;
   margin: 0 auto;
   padding: 8px 16px 10px;
   border-radius: 18px;
@@ -158,8 +152,14 @@
   box-shadow: inset 0 0 0 2px #c9a227, 0 8px 0 #3d2914;
 }
 .dice-total {
-  min-width: 36px;
-  font-size: 28px;
+  min-width: 44px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: rgba(12, 28, 22, 0.55);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
   color: #f7f1e6;
 }
 .dice-readout { color: #f4efe4; font-size: 16px; margin: 4px 0 0; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
@@ -285,7 +285,7 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   border-radius: 40%;
   background: radial-gradient(circle at 35% 30%, #fff, var(--pc, #c0392b) 45%, #111 100%);
 }
-.piece-body { position: absolute; inset: 6% 10% 22%; }
+.piece-body { position: absolute; inset: 2% 6% 16%; }
 .piece-body svg { width: 100%; height: 100%; filter: none; }
 .piece-bob.hop { animation: hop 0.16s ease; }
 @keyframes bob { 50% { transform: translate3d(0, -2px, 0); } }
@@ -354,7 +354,9 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   pointer-events: none;
 }
 .glyph.big { width: 18px; height: 18px; }
-.corner-copy .nm, .corner-copy .pr { font-size: 13px; line-height: 1.05; max-width: 100%; }
+.corner-copy { overflow: hidden; }
+.corner-copy .nm, .corner-copy .pr { font-size: 11px; line-height: 1; max-width: 100%; }
+.corner-copy .glyph.big { width: 14px; height: 14px; }
 .space .tokens { display: contents; }
 .space .piece { z-index: 4; }
 .piece.jailed { outline: 2px solid #1c1915; }

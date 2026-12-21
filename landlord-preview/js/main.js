@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish5";
+} from "./data.js?v=polish6";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish5";
-import { tokenSvg } from "./tokens.js?v=polish5";
-import { landingMessage } from "./landing.js?v=polish5";
-import { boardTileLabel } from "./board-label.js?v=polish5";
-import { noticesFromLog } from "./notices.js?v=polish5";
-import { die3d } from "./dice3d.js?v=polish5";
-import { pieceHtml } from "./pieces.js?v=polish5";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish5";
-import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish5";
-import { castSvg } from "./cast.js?v=polish5";
+} from "./engine.js?v=polish6";
+import { tokenSvg } from "./tokens.js?v=polish6";
+import { landingMessage } from "./landing.js?v=polish6";
+import { boardTileLabel } from "./board-label.js?v=polish6";
+import { noticesFromLog } from "./notices.js?v=polish6";
+import { die3d } from "./dice3d.js?v=polish6";
+import { pieceHtml } from "./pieces.js?v=polish6";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish6";
+import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish6";
+import { castSvg } from "./cast.js?v=polish6";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -367,75 +367,141 @@ function fitBoard() {
     ui.style.width = `${Math.max(0, Math.floor(board.width - side.width * 2))}px`;
     ui.style.height = `${Math.max(0, Math.floor(board.height - top.height * 2))}px`;
   }
-  fitCornerTokens();
+  fitTokens();
   fitSpaceText();
   fitRentLabels();
+  fitTokens();
 }
 
-function fitCornerTokens() {
-  for (const space of boardEl.querySelectorAll(".space.corner")) {
+function tokenTarget(short, count) {
+  if (count <= 1) return Math.max(16, Math.floor(short * 0.62));
+  if (count <= 4) return Math.max(14, Math.floor(short * 0.46));
+  return Math.max(12, Math.floor(short * 0.40));
+}
+
+function fitTokens() {
+  for (const space of boardEl.querySelectorAll(".space")) {
     const pieces = [...space.querySelectorAll(".piece")];
-    const copy = space.querySelector(".corner-copy");
     const box = space.getBoundingClientRect();
     const short = Math.min(box.width, box.height);
-    const size = Math.max(20, Math.floor(short * 0.56));
+    const copy = space.querySelector(".corner-copy");
+    const labels = [...space.querySelectorAll(".nm, .pr, .glyph, .houses, .bar")];
     if (copy) {
       copy.style.position = "";
       copy.style.left = "";
+      copy.style.right = "";
       copy.style.top = "";
       copy.style.bottom = "";
       copy.style.width = "";
+      copy.style.height = "";
+    }
+    for (const label of labels) {
+      label.style.position = "";
+      label.style.left = "";
+      label.style.right = "";
+      label.style.bottom = "";
+      label.style.width = "";
+      label.style.maxWidth = "";
     }
     for (const piece of pieces) {
-      piece.style.position = "";
-      piece.style.left = "";
-      piece.style.top = "";
-      piece.style.width = `${size}px`;
-      piece.style.height = `${size}px`;
+      piece.style.position = "absolute";
       piece.style.margin = "0";
+      piece.style.zIndex = "4";
     }
     if (!pieces.length) continue;
     const n = pieces.length;
-    const availW = Math.max(size, box.width - 4);
-    const availH = Math.max(size, box.height - 4);
+    let size = tokenTarget(short, n);
+    const pad = 2;
     let cols = 1;
-    for (let c = 2; c <= Math.min(3, n); c++) {
-      const rows = Math.ceil(n / c);
-      const needW = size + (c - 1) * size * 0.58;
-      const needH = size + (rows - 1) * size * 0.72;
-      if (needW <= availW * 0.64 && needH <= availH) cols = c;
+    let rows = 1;
+    let stepX = 0;
+    let stepY = 0;
+    if (n === 1) {
+      cols = 1;
+      rows = 1;
+    } else if (n <= 4) {
+      cols = 2;
+      rows = Math.ceil(n / 2);
+      stepX = size + 1;
+      stepY = size + 1;
+      const maxW = box.width - pad * 2;
+      const maxH = box.height - pad * 2;
+      if (cols * size + (cols - 1) > maxW) {
+        size = Math.max(Math.floor(short * 0.45), Math.floor((maxW - 1) / 2));
+        stepX = size + 1;
+      }
+      if (rows * size + (rows - 1) > maxH) {
+        stepY = Math.max(size * 0.72, (maxH - size) / Math.max(1, rows - 1));
+      }
+    } else {
+      cols = n;
+      rows = 1;
+      const maxW = box.width - pad * 2;
+      size = Math.min(size, Math.floor(short * 0.42));
+      stepX = n > 1 ? Math.max(size * 0.42, (maxW - size) / (n - 1)) : 0;
+      if (size > box.height - pad * 2) size = Math.floor(box.height - pad * 2);
     }
-    const rows = Math.ceil(n / cols);
-    let stepX = cols > 1 ? size * 0.58 : 0;
-    let stepY = rows > 1 ? size * 0.72 : 0;
-    let clusterW = size + stepX * (cols - 1);
-    let clusterH = size + stepY * (rows - 1);
-    const maxClusterW = availW * 0.62;
-    if (clusterW > maxClusterW && cols > 1) {
-      stepX = Math.max(size * 0.42, (maxClusterW - size) / (cols - 1));
-      clusterW = size + stepX * (cols - 1);
+    const clusterW = size + stepX * (cols - 1);
+    const clusterH = size + stepY * (rows - 1);
+    const wide = box.width >= box.height;
+    let originX;
+    let originY;
+    if (wide) {
+      originX = box.width - clusterW - pad;
+      originY = Math.max(pad, (box.height - clusterH) / 2);
+      if (copy) {
+        copy.style.position = "absolute";
+        copy.style.left = `${pad}px`;
+        copy.style.top = `${pad}px`;
+        copy.style.bottom = `${pad}px`;
+        copy.style.width = `${Math.max(28, Math.floor(originX - pad - 2))}px`;
+      } else {
+        for (const label of labels) {
+          if (label.classList.contains("bar")) continue;
+          label.style.position = "absolute";
+          label.style.left = `${pad}px`;
+          label.style.width = `${Math.max(24, Math.floor(originX - pad - 2))}px`;
+          label.style.maxWidth = label.style.width;
+        }
+        const textBits = labels.filter((el) => !el.classList.contains("bar") && !el.classList.contains("houses"));
+        textBits.forEach((label, i) => {
+          label.style.bottom = `${pad + (textBits.length - 1 - i) * 14}px`;
+        });
+      }
+    } else {
+      originX = Math.max(pad, (box.width - clusterW) / 2);
+      originY = pad + (space.querySelector(".bar") ? 8 : 0);
+      const textTop = originY + clusterH + 1;
+      if (copy) {
+        copy.style.position = "absolute";
+        copy.style.left = `${pad}px`;
+        copy.style.right = `${pad}px`;
+        copy.style.top = `${Math.min(textTop, box.height - 28)}px`;
+        copy.style.bottom = `${pad}px`;
+        copy.style.width = "auto";
+      } else {
+        for (const label of labels) {
+          if (label.classList.contains("bar")) continue;
+          label.style.position = "absolute";
+          label.style.left = `${pad}px`;
+          label.style.right = `${pad}px`;
+          label.style.width = "auto";
+        }
+        const textBits = labels.filter((el) => !el.classList.contains("bar"));
+        textBits.forEach((label, i) => {
+          label.style.bottom = `${pad + (textBits.length - 1 - i) * 13}px`;
+        });
+      }
     }
-    if (clusterH > availH && rows > 1) {
-      stepY = Math.max(size * 0.45, (availH - size) / (rows - 1));
-      clusterH = size + stepY * (rows - 1);
-    }
-    const textW = Math.max(34, box.width - clusterW - 8);
-    if (copy) {
-      copy.style.position = "absolute";
-      copy.style.left = "2px";
-      copy.style.top = "2px";
-      copy.style.bottom = "2px";
-      copy.style.width = `${Math.floor(textW)}px`;
-    }
-    const originX = box.width - clusterW - 2;
-    const originY = Math.max(2, (box.height - clusterH) / 2);
     pieces.forEach((piece, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      piece.style.position = "absolute";
+      const col = n <= 4 && n > 1 ? i % 2 : i;
+      const row = n <= 4 && n > 1 ? Math.floor(i / 2) : 0;
+      piece.style.width = `${size}px`;
+      piece.style.height = `${size}px`;
       piece.style.left = `${originX + col * stepX}px`;
       piece.style.top = `${originY + row * stepY}px`;
-      piece.style.zIndex = String(3 + i);
+      if (n >= 5) piece.style.transform = `rotate(${(i - (n - 1) / 2) * 8}deg)`;
+      else piece.style.transform = "";
     });
   }
 }
@@ -531,6 +597,10 @@ function renderBoard() {
   }
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
+      <svg class="skyline" viewBox="0 0 640 180" aria-hidden="true">
+        <path d="M0 180V118h28v-36h22v36h18V78h34v40h16V96h26v22h20V64h18v18h14V48h30v70h16V86h24v32h22V70h36v48h18V92h28v26h20V58h16v28h22v32h26V80h30v38h18v-22h24v84z" fill="rgba(233,196,106,0.16)"/>
+      </svg>
+      <div class="emblem-word">LANDLORD</div>
       <h2>LANDLORD</h2>
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : ""}</p>
     </div>
@@ -595,8 +665,12 @@ function maybeAnimateDice() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce) return;
   stage.classList.add("tumbling");
+  document.body.classList.add("motion-busy");
   playSound("roll");
-  window.setTimeout(() => stage.classList.remove("tumbling"), 720);
+  window.setTimeout(() => {
+    stage.classList.remove("tumbling");
+    if (!moveAnim) document.body.classList.remove("motion-busy");
+  }, 720);
 }
 
 function focusPlayer() {
@@ -608,13 +682,20 @@ function focusPlayer() {
 }
 
 function ownedSwatches(playerId) {
-  const groups = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue", "railroad", "utility"];
-  return groups.map((g) => {
+  const colors = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue"];
+  const sets = colors.map((g) => {
     const members = GROUP_MEMBERS[g] || [];
-    const n = members.filter((i) => state.props[i].owner === playerId).length;
-    if (!n) return "";
-    return `<i class="swatch" style="background:${GROUPS[g].color}" title="${GROUPS[g].name} ${n}"></i>`;
+    const owned = members.filter((i) => state.props[i].owner === playerId).length;
+    if (!owned) return "";
+    const pips = members.map((i) => {
+      const on = state.props[i].owner === playerId;
+      return `<i class="set-pip${on ? " on" : ""}" style="--g:${GROUPS[g].color}" title="${SPACES[i].name}"></i>`;
+    }).join("");
+    return `<span class="set-pips" title="${GROUPS[g].name} ${owned}/${members.length}">${pips}</span>`;
   }).join("");
+  const rr = (GROUP_MEMBERS.railroad || []).filter((i) => state.props[i].owner === playerId).length;
+  const ut = (GROUP_MEMBERS.utility || []).filter((i) => state.props[i].owner === playerId).length;
+  return `${sets}${rr ? `<span class="count-pip">RR ${rr}</span>` : ""}${ut ? `<span class="count-pip">UT ${ut}</span>` : ""}`;
 }
 
 function renderPlayers() {
@@ -640,7 +721,7 @@ function renderPlayers() {
         const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
         const prop = state.props[i];
         const mark = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses}h` : prop.mortgaged ? "Mort" : money(sp.price);
-        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><i></i><b>${escapeAttr(sp.shortName)}</b><em>${mark}</em></button>`;
+        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${escapeAttr(sp.shortName)}</b><em>${mark}</em></button>`;
       }).join("")
       : `<span class="owned-empty">No properties yet</span>`;
     strip.innerHTML = `<div class="owned-head">Your properties</div><div class="owned-cards">${cards}</div>`;
@@ -793,9 +874,7 @@ function render() {
   renderPlayers();
   promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
   renderActions();
-  rulesFlag.textContent = state.settings.freeParkingPot
-    ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot."
-    : "Official rules: Free Parking does nothing.";
+  document.body.classList.toggle("motion-busy", !!moveAnim || !!document.querySelector(".dice-stage.tumbling"));
   if (moveAnim) {
     overlayEl.hidden = true;
   } else if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
@@ -1242,6 +1321,7 @@ function showSettings() {
     <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
     <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
     <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
+    <p>${state?.settings.freeParkingPot ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot." : "Official rules: Free Parking does nothing."}</p>
     <button type="button" class="primary" data-close="1">Done</button>
   </div>`;
 }

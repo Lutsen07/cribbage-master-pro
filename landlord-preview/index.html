@@ -13,8 +13,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="./css/game.css?v=polish5">
-  <link rel="stylesheet" href="./css/polish.css?v=polish5">
+  <link rel="stylesheet" href="./css/game.css?v=polish6">
+  <link rel="stylesheet" href="./css/polish.css?v=polish6">
 </head>
 <body>
   <div id="app">
@@ -25,13 +25,14 @@
           <div id="board" class="board" aria-label="Game board"></div>
           <div id="center-ui" class="center-ui">
             <div class="plaza-left">
-              <p class="wordmark">LANDLORD</p>
               <header id="banner" class="banner"></header>
               <div id="players" class="players" aria-label="Players"></div>
+              <div id="owned-strip" class="owned-strip"></div>
+            </div>
+            <div class="plaza-mid">
+              <div id="dice-mount"></div>
             </div>
             <div class="plaza-right">
-              <div id="dice-mount"></div>
-              <div id="owned-strip" class="owned-strip"></div>
               <div id="actions" class="actions"></div>
               <div class="center-meta">
                 <button type="button" id="settings"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10.2 2h3.6l.5 2.3a7.6 7.6 0 0 1 1.8.8l2.1-1.1 2.5 2.5-1.1 2.1c.3.6.6 1.2.8 1.8L22 11v3.6l-2.3.5a7.6 7.6 0 0 1-.8 1.8l1.1 2.1-2.5 2.5-2.1-1.1a7.6 7.6 0 0 1-1.8.8L13.8 22h-3.6l-.5-2.3a7.6 7.6 0 0 1-1.8-.8l-2.1 1.1-2.5-2.5 1.1-2.1a7.6 7.6 0 0 1-.8-1.8L2 13.8V10.2l2.3-.5c.2-.6.5-1.2.8-1.8L4 5.8 6.5 3.3l2.1 1.1c.6-.3 1.2-.6 1.8-.8L10.2 2zM12 8.4A3.6 3.6 0 1 0 12 15.6 3.6 3.6 0 0 0 12 8.4z"/></svg>Settings</button>
@@ -39,7 +40,6 @@
               </div>
             </div>
             <div id="prompt" class="prompt"></div>
-            <p id="rules-flag" class="rules-flag"></p>
           </div>
         </div>
       </div>
@@ -55,6 +55,6 @@
   window.LANDLORD_PREVIEW = true;
   window.LANDLORD_SAVE_KEY = "landlord-preview-save-v1";
   </script>
-  <script type="module" src="./js/main.js?v=polish5"></script>
+  <script type="module" src="./js/main.js?v=polish6"></script>
 </body>
 </html>

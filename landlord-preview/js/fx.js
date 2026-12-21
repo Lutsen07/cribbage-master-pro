@@ -1,5 +1,5 @@
-import { playSound } from "./audio.js?v=polish5";
-import { castSvg, shortFor } from "./cast.js?v=polish5";
+import { playSound } from "./audio.js?v=polish6";
+import { castSvg, shortFor } from "./cast.js?v=polish6";
 
 let shortTimer = 0;
 

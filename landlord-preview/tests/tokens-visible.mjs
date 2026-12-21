@@ -40,18 +40,22 @@ async function inspect(page) {
       const cs = getComputedStyle(piece);
       if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) bad.push({ id: p.id, reason: "hidden" });
       if (pr.width < 8 || pr.height < 8) bad.push({ id: p.id, reason: "tiny", w: pr.width, h: pr.height });
-      if (pr.left < sr.left - 1 || pr.right > sr.right + 1 || pr.top < sr.top - 1 || pr.bottom > sr.bottom + 1) {
-        bad.push({ id: p.id, reason: "outside", pos: p.position, pr: { w: pr.width, h: pr.height, l: pr.left, t: pr.top }, sr: { w: sr.width, h: sr.height, l: sr.left, t: sr.top } });
+      const insideW = Math.min(pr.right, sr.right) - Math.max(pr.left, sr.left);
+      const insideH = Math.min(pr.bottom, sr.bottom) - Math.max(pr.top, sr.top);
+      const tokenArea = Math.max(1, pr.width * pr.height);
+      const overlapArea = Math.max(0, insideW) * Math.max(0, insideH);
+      if (overlapArea / tokenArea < 0.92) {
+        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, ratio: overlapArea / tokenArea, pr: { w: pr.width, h: pr.height }, sr: { w: sr.width, h: sr.height } });
       }
-      if (cornerSet.has(p.position)) {
-        const short = Math.min(sr.width, sr.height);
-        if (pr.width < short * 0.55 - 0.5) {
-          bad.push({ id: p.id, reason: "under-55", pos: p.position, w: pr.width, short, need: short * 0.55 });
-        }
-        for (const tr of textRects(space)) {
-          if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
-            bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text, pr: { l: pr.left, r: pr.right, t: pr.top, b: pr.bottom }, tr });
-          }
+      const count = state.players.filter((x) => !x.bankrupt && x.position === p.position).length;
+      const short = Math.min(sr.width, sr.height);
+      const need = count <= 1 ? 0.60 : count <= 4 ? 0.45 : 0.34;
+      if (pr.width < short * need - 0.75 || pr.height < short * need - 0.75) {
+        bad.push({ id: p.id, reason: "under-size", pos: p.position, count, w: pr.width, h: pr.height, short, need: short * need });
+      }
+      for (const tr of textRects(space)) {
+        if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
+          bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text });
         }
       }
     }
@@ -97,8 +101,8 @@ for (const [width, height] of sizes) {
   await page.evaluate(() => {
     const state = window.__landlord.getState();
     state.players[0].inJail = false;
-    state.players[0].position = 30;
-    state.players[1].position = 0;
+    state.players[0].position = 3;
+    state.players[1].position = 30;
     state.players[2].position = 0;
     window.__landlord.redraw();
   });

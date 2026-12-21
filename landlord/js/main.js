@@ -20,6 +20,7 @@ import {
   canRaiseCash,
 } from "./engine.js";
 import { tokenSvg } from "./tokens.js";
+import { landingMessage } from "./landing.js";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -238,7 +239,10 @@ function paintLandingLabel() {
     return;
   }
   landLabelEl.hidden = false;
-  landLabelEl.textContent = `${landing.name} landed on ${landing.spaceName}`;
+  const detail = landingMessage(state, landing.playerId);
+  landLabelEl.textContent = detail
+    ? `${landing.name} landed on ${landing.spaceName}. ${detail}`
+    : `${landing.name} landed on ${landing.spaceName}`;
 }
 
 function noticesFromLog(lines) {
@@ -331,7 +335,7 @@ function fitBoard() {
   const size = Math.max(0, Math.floor(Math.min(availH, availW)));
   boardEl.style.width = `${size}px`;
   boardEl.style.height = `${size}px`;
-  const font = Math.max(11, Math.min(16, Math.round(size / 52)));
+  const font = Math.max(16, Math.min(16, Math.round(size / 46)));
   boardEl.style.setProperty("--space-font", `${font}px`);
 }
 
@@ -355,7 +359,7 @@ function renderBoard() {
         ${sp.price ? `<span class="pr">${money(sp.price)}</span>` : ""}
         ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens">${here.map((p) => `<span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
+        <span class="tokens" data-count="${here.length}">${here.map((p) => `<span class="tok" style="background:${p.color};border-color:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
         <span class="own" style="border-color:${owner ? owner.color : "transparent"}"></span>
       </button>
     `);
@@ -592,7 +596,12 @@ function render() {
     delete overlayEl.dataset.buy;
   }
   if (state.phase === "gameover") showWinner();
-  paintLandingLabel();
+  if (state.phase === "jail" && !moveAnim) {
+    landLabelEl.hidden = false;
+    landLabelEl.textContent = landingMessage(state);
+  } else {
+    paintLandingLabel();
+  }
   fitBoard();
 }
 

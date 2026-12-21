@@ -179,9 +179,14 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   border-radius: 0;
   color: #1c1915;
 }
-.space .bar { height: 28%; min-height: 8px; }
-.space .nm { font-weight: 800; padding: 0; font-size: var(--space-font, 12px); }
-.space .pr { color: #3d4a40; font-size: calc(var(--space-font, 12px) - 1px); font-weight: 700; }
+.space .bar { height: 16%; min-height: 6px; }
+.space .nm, .space .pr {
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1;
+}
+.space .nm { font-weight: 800; padding: 0; font-size: var(--space-font, 16px); }
+.space .pr { color: #3d4a40; font-size: calc(var(--space-font, 16px) - 1px); font-weight: 700; }
 .space.landed {
   box-shadow: inset 0 0 0 4px var(--land, #c9a227), 0 0 12px var(--land, #c9a227);
   z-index: 2;
@@ -207,23 +212,34 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   left: 1px;
   right: 1px;
   bottom: 1px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  justify-items: center;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
   pointer-events: none;
 }
 .tok {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 1px solid #fff;
+  border: 2px solid #fff;
   display: grid;
   place-items: center;
   background: #fff;
+  box-sizing: border-box;
 }
-.tok svg { width: 18px; height: 18px; }
+.tok svg { width: 72%; height: 72%; }
+.space .tok {
+  width: 65%;
+  height: auto;
+  aspect-ratio: 1;
+  border-width: 3px;
+}
+.tokens[data-count="2"] .tok,
+.tokens[data-count="3"] .tok { width: 46%; margin: -5%; }
+.tokens[data-count="4"] .tok,
+.tokens[data-count="5"] .tok,
+.tokens[data-count="6"] .tok { width: 38%; margin: -7%; }
 .center {
   grid-column: 2 / 11;
   grid-row: 2 / 11;
@@ -449,8 +465,6 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   .dice-readout { font-size: 18px; margin-top: 4px; }
   .dice-total { font-size: 28px; }
   .center h2 { font-size: 22px; }
-  .tok { width: 18px; height: 18px; }
-  .tok svg { width: 15px; height: 15px; }
   .rules-flag { font-size: 12px; }
   #new-game { min-height: 44px; }
 }
@@ -481,7 +495,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   border-radius: 14px;
   background: #0f241c;
   color: #fff;
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 800;
   pointer-events: none;
 }

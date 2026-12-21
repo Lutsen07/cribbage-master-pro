@@ -296,22 +296,54 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   border: 1px solid #e9c46a;
   box-shadow: 0 10px 24px rgba(0,0,0,0.35);
 }
-.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 16; }
 .fx-bit {
   position: fixed; z-index: 12; font-weight: 800; color: #1c1915;
-  background: linear-gradient(#f6d98a, #d4a017); border-radius: 999px; padding: 8px 12px;
+  background: linear-gradient(#f6d98a, #d4a017); border-radius: 999px; padding: 10px 14px;
+  font-size: 18px;
   transform: translate(-50%, -50%);
   box-shadow: 0 6px 0 #8a6a12;
 }
-.fx-cardflip {
-  position: fixed; left: 50%; top: 40%; width: 200px; height: 130px; margin-left: -100px;
-  background: linear-gradient(#fff, #efe4d0); border-radius: 16px;
-  display: grid; place-items: center; font-size: 32px; font-weight: 800;
-  border: 3px solid #1c1915; z-index: 13;
-  animation: cardflip 0.6s ease;
+.fx-bit.deed {
+  border-radius: 8px;
+  background: linear-gradient(#fffaf0, #efe0c4);
+  border: 2px solid #1c1915;
+  box-shadow: 0 4px 0 #8a6a12;
+  min-width: 64px;
+  text-align: center;
 }
+.fx-bit.coin { min-width: 52px; text-align: center; }
+.fx-bit.jail-bit { background: #1c1915; color: #f4efe4; box-shadow: 0 4px 0 #000; }
+.fx-cardflip {
+  position: fixed; left: 50%; top: 36%; width: 240px; height: 150px; margin-left: -120px;
+  background: linear-gradient(#fff, #efe4d0); border-radius: 16px;
+  display: grid; place-items: center; font-size: 28px; font-weight: 800;
+  border: 3px solid #1c1915; z-index: 13;
+  animation: cardflip 0.7s ease;
+}
+.fx-cardflip.chance { background: linear-gradient(#f6d0c8, #fff); color: #9b2226; }
+.fx-cardflip.chest { background: linear-gradient(#f6e3b0, #fff); color: #6b4a12; }
+.fx-drop {
+  position: fixed; width: 44px; height: 34px; margin-left: -22px;
+  background: #1e8449; border-radius: 3px 3px 2px 2px; z-index: 13;
+  transform: translate(-50%, -40px);
+  box-shadow: 0 3px 0 #0e4d28;
+}
+.fx-drop::before {
+  content: "";
+  position: absolute; left: -4px; right: -4px; top: -10px; height: 12px;
+  background: #146c3a;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.fx-drop.hotel { width: 56px; height: 40px; background: #9b2226; box-shadow: 0 3px 0 #5c1216; }
+.fx-drop.hotel::before { background: #7a1c22; }
+.fx-confetti {
+  position: fixed; top: -12px; width: 8px; height: 12px; z-index: 13;
+  animation: confetti 1.2s ease-in forwards;
+}
+@keyframes confetti { to { transform: translateY(110vh) rotate(220deg); opacity: 0.2; } }
 @keyframes cardflip { from { transform: rotateY(80deg); } to { transform: rotateY(0); } }
-.short-layer { position: fixed; inset: 0; z-index: 14; display: grid; place-items: center; background: rgba(12, 28, 22, 0.45); }
+.short-layer { position: fixed; inset: 0; z-index: 24; display: grid; place-items: center; background: rgba(12, 28, 22, 0.45); }
 .short-stage {
   width: min(860px, 92vw);
   min-height: 42vh;
@@ -355,7 +387,31 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 }
 .glyph.big { width: 18px; height: 18px; }
 .corner-copy { overflow: hidden; }
-.corner-copy .nm, .corner-copy .pr { font-size: 11px; line-height: 1; max-width: 100%; }
+.corner-copy .nm, .corner-copy .pr { font-size: 13px; line-height: 1.05; max-width: 100%; }
+.jail-layout { position: absolute; inset: 0; display: grid; grid-template-columns: 10px 1fr; grid-template-rows: 1fr 38px; }
+.jail-box {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 3px 3px 0 0;
+  border: 2px solid #1c1915;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.28);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 2px 4px 0 0;
+}
+.jail-in-label, .jail-visit-label { font-size: 12px; font-weight: 800; line-height: 1.05; color: #1c1915; }
+.jail-strip {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 3px;
+  background: rgba(28,25,21,0.06);
+}
+.space.corner .jail-layout .tokens { display: contents; }
 .corner-copy .glyph.big { width: 14px; height: 14px; }
 .space .tokens { display: contents; }
 .space .piece { z-index: 4; }
@@ -366,13 +422,17 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .dice-tray { border: 0; cursor: pointer; color: inherit; font: inherit; min-height: 88px; }
 .dice-total[hidden] { display: none; }
 .toast { display: none !important; }
+.showcase-caption {
+  position: fixed; left: 50%; top: 10px; transform: translateX(-50%);
+  z-index: 20; background: rgba(12, 28, 22, 0.88); color: #f4efe4;
+  padding: 6px 12px; border-radius: 999px; font-weight: 800; pointer-events: none;
+}
 .land-label { bottom: 180px; max-width: min(420px, 42%); padding: 6px 10px; font-size: 16px; line-height: 1.2; text-align: left; animation: fade-banner 3.2s ease forwards; }
 @keyframes fade-banner { 0%, 72% { opacity: 1; } 100% { opacity: 0; } }
 .plaza-left .owned-strip {
-  flex: 1 1 auto;
-  background: rgba(8, 28, 22, 0.22);
-  border-radius: 12px;
-  padding: 6px;
+  flex: 0 0 auto;
+  background: transparent;
+  padding: 0;
 }
 .owned-strip { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .owned-head { color: #f4efe4; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 800; }

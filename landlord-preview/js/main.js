@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish7";
+} from "./data.js?v=polish8";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish7";
-import { tokenSvg } from "./tokens.js?v=polish7";
-import { landingMessage } from "./landing.js?v=polish7";
-import { boardTileLabel } from "./board-label.js?v=polish7";
-import { noticesFromLog } from "./notices.js?v=polish7";
-import { die3d } from "./dice3d.js?v=polish7";
-import { pieceHtml } from "./pieces.js?v=polish7";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish7";
-import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish7";
-import { castSvg } from "./cast.js?v=polish7";
+} from "./engine.js?v=polish8";
+import { tokenSvg } from "./tokens.js?v=polish8";
+import { landingMessage } from "./landing.js?v=polish8";
+import { boardTileLabel } from "./board-label.js?v=polish8";
+import { noticesFromLog } from "./notices.js?v=polish8";
+import { die3d } from "./dice3d.js?v=polish8";
+import { pieceHtml } from "./pieces.js?v=polish8";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish8";
+import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish8";
+import { castSvg } from "./cast.js?v=polish8";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -411,8 +411,13 @@ function fitTokens() {
       piece.style.zIndex = "4";
     }
     if (!pieces.length) continue;
+    if (space.dataset.kind === "jail") {
+      placeJailTokens(space, box);
+      continue;
+    }
     const n = pieces.length;
     let size = tokenTarget(short, n);
+    if (space.classList.contains("corner")) size = Math.max(34, size);
     const pad = 2;
     let cols = 1;
     let rows = 1;
@@ -459,7 +464,7 @@ function fitTokens() {
       const freeW = box.width - freeX - pad;
       const freeH = box.height - pad * 2;
       if (n >= 2 && n <= 4) {
-        size = Math.max(Math.floor(short * 0.40), Math.min(size, Math.floor((freeW - 2) / 2), Math.floor((freeH - 2) / Math.ceil(n / 2))));
+        size = Math.max(34, Math.floor(short * 0.40), Math.min(size, Math.floor((freeW - 2) / 2), Math.floor((freeH - 2) / Math.ceil(n / 2))));
         stepX = size + 1;
         stepY = size + 1;
       } else if (n === 1) {
@@ -525,6 +530,32 @@ function fitTokens() {
   }
 }
 
+function placeJailTokens(space, box) {
+  const size = Math.max(34, Math.floor(Math.min(box.width, box.height) * 0.42));
+  const zones = [
+    { pieces: [...space.querySelectorAll('[data-zone="jail"] .piece')], host: space.querySelector(".jail-box") },
+    { pieces: [...space.querySelectorAll('[data-zone="visit"] .piece')], host: space.querySelector(".jail-strip") },
+  ];
+  for (const zone of zones) {
+    if (!zone.host || !zone.pieces.length) continue;
+    const hr = zone.host.getBoundingClientRect();
+    const sr = space.getBoundingClientRect();
+    const visit = zone.host.classList.contains("jail-strip");
+    zone.pieces.forEach((piece, i) => {
+      piece.style.position = "absolute";
+      piece.style.width = `${size}px`;
+      piece.style.height = `${size}px`;
+      const left = visit
+        ? Math.min(sr.width - size - 2, hr.left - sr.left + hr.width - size - 2 - i * 10)
+        : Math.min(sr.width - size - 2, Math.max(2, hr.left - sr.left + 3 + i * Math.max(8, size * 0.42)));
+      const top = Math.min(sr.height - size - 1, Math.max(1, hr.top - sr.top + Math.max(1, (hr.height - size) / 2)));
+      piece.style.left = `${left}px`;
+      piece.style.top = `${top}px`;
+      piece.style.zIndex = "5";
+    });
+  }
+}
+
 function clampSpaceText() {
   for (const space of boardEl.querySelectorAll(".space")) {
     const sr = space.getBoundingClientRect();
@@ -550,7 +581,7 @@ function clampSpaceText() {
       if (!overflow) break;
       for (const el of nodes) {
         const size = parseFloat(getComputedStyle(el).fontSize) || 12;
-        el.style.fontSize = `${Math.max(8, size - 0.5)}px`;
+        el.style.fontSize = `${Math.max(11, size - 0.5)}px`;
       }
     }
   }
@@ -589,6 +620,7 @@ function fitSpaceText() {
     let guard = 0;
     const limit = nm.clientWidth || nm.parentElement?.clientWidth || 40;
     while (guard++ < 28 && words.some((word) => word.getBoundingClientRect().width > limit + 0.5)) {
+      if (size <= 11) break;
       size -= 0.5;
       nm.style.fontSize = `${size}px`;
     }
@@ -627,7 +659,9 @@ function renderBoard() {
     if (sp.type === "go") {
       face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else if (sp.type === "jail") {
-      face = `<span class="corner-copy jail-copy"><span class="nm"><span class="nw">In</span> <span class="nw">Jail</span></span><span class="pr"><span class="nw">Just</span> <span class="nw">Visiting</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      const jailed = here.filter((p) => p.inJail);
+      const visiting = here.filter((p) => !p.inJail);
+      face = `<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
     } else if (corner) {
       face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.shortName)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else {
@@ -691,7 +725,7 @@ function diceHtml() {
   return `<div class="dice-stage${idle}" id="dice-stage">
     <button type="button" class="dice-tray" id="dice-roll" aria-label="Roll the dice">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
-      <div class="dice-total" id="dice-total">${state.dice ? total : "–"}</div>
+      ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </button>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
     <p class="plaza-wordmark">LANDLORD</p>
@@ -1410,7 +1444,6 @@ window.__landlord = {
     const b = state.players[1].name;
     const lines = kind === "rent" ? [`${a} paid ${b} $50 rent for Baltic Avenue.`] : [];
     playFx({ kind, sound: kind, lines, before: state, after: state }, false);
-    if (kind === "buy" || kind === "go" || kind === "tax" || kind === "jail" || kind === "win") playShort(kind, false);
   },
   async measureFrames(ms = 1000) {
     const samples = [];
@@ -1459,4 +1492,8 @@ try {
 
 if (!PREVIEW && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+if (new URLSearchParams(location.search).get("showcase") === "1") {
+  import("./showcase.js?v=polish8").then((mod) => mod.runShowcase());
 }

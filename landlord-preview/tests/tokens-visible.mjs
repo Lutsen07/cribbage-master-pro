@@ -54,6 +54,9 @@ async function inspect(page) {
       if (pr.width < short * need - 0.75 || pr.height < short * need - 0.75) {
         bad.push({ id: p.id, reason: "under-size", pos: p.position, count, w: pr.width, h: pr.height, short, need: short * need });
       }
+      if (corner && pr.height < 33.5) {
+        bad.push({ id: p.id, reason: "corner-under-34", pos: p.position, h: pr.height });
+      }
       for (const tr of textRects(space)) {
         if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
           bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text });

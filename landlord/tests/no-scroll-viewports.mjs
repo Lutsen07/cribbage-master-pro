@@ -5,7 +5,7 @@ const url = process.env.LANDLORD_URL || "http://127.0.0.1:8765/landlord/";
 const out = "/opt/cursor/artifacts";
 fs.mkdirSync(out, { recursive: true });
 
-// Safari toolbars: subtract 74 CSS px from the height in each orientation.
+// Safari toolbars: subtract 74 CSS px from the landscape height.
 const TOOLBAR_PX = 74;
 
 const devices = [
@@ -17,25 +17,16 @@ const devices = [
 ];
 
 function viewports() {
-  const list = [];
-  for (const device of devices) {
+  return devices.map((device) => {
     const [pw, ph] = device.portrait;
-    list.push({
-      device,
-      orientation: "portrait",
-      width: pw,
-      height: ph - TOOLBAR_PX,
-      full: `${pw}x${ph}`,
-    });
-    list.push({
+    return {
       device,
       orientation: "landscape",
       width: ph,
       height: pw - TOOLBAR_PX,
       full: `${ph}x${pw}`,
-    });
-  }
-  return list;
+    };
+  });
 }
 
 function slug(vp) {

@@ -1,5 +1,5 @@
 /* Landlord offline cache. Scope is this folder only. */
-const CACHE = "landlord-v2";
+const CACHE = "landlord-v3";
 const ASSETS = [
   "./",
   "./index.html",

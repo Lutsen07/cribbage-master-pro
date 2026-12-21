@@ -32,7 +32,6 @@ const promptEl = document.getElementById("prompt");
 const actionsEl = document.getElementById("actions");
 const overlayEl = document.getElementById("overlay");
 const rulesFlag = document.getElementById("rules-flag");
-const sideDiceEl = document.getElementById("side-dice");
 
 let state = null;
 let setup = freshSetup();
@@ -137,14 +136,18 @@ function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-function isPortrait() {
-  return window.matchMedia("(orientation: portrait)").matches;
-}
-
 function syncAppHeight() {
   const vv = window.visualViewport;
   const height = Math.round(vv && vv.height ? vv.height : window.innerHeight);
   document.documentElement.style.setProperty("--app-height", `${height}px`);
+}
+
+function fitBoard() {
+  if (!state || gameEl.hidden) return;
+  const slot = boardEl.parentElement;
+  const size = Math.max(0, Math.floor(Math.min(slot.clientWidth, slot.clientHeight)));
+  boardEl.style.width = `${size}px`;
+  boardEl.style.height = `${size}px`;
 }
 
 function renderBoard() {
@@ -172,22 +175,14 @@ function renderBoard() {
       </button>
     `);
   }
-  const portrait = isPortrait();
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
       <h2>LANDLORD</h2>
-      ${portrait ? "" : diceHtml()}
+      ${diceHtml()}
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : "Free Parking pays nothing"}</p>
       <p>Bank houses ${state.housesLeft} · hotels ${state.hotelsLeft}</p>
     </div>
   `;
-  if (portrait) {
-    sideDiceEl.hidden = false;
-    sideDiceEl.innerHTML = diceHtml();
-  } else {
-    sideDiceEl.hidden = true;
-    sideDiceEl.innerHTML = "";
-  }
   maybeAnimateDice();
 }
 
@@ -409,6 +404,7 @@ function render() {
     delete overlayEl.dataset.buy;
   }
   if (state.phase === "gameover") showWinner();
+  fitBoard();
 }
 
 function showBuyDeed(index) {
@@ -809,13 +805,11 @@ window.visualViewport?.addEventListener("resize", syncAppHeight);
 window.visualViewport?.addEventListener("scroll", syncAppHeight);
 window.addEventListener("resize", () => {
   syncAppHeight();
-  if (state) render();
-  else renderSetup();
+  fitBoard();
 });
 window.addEventListener("orientationchange", () => {
   syncAppHeight();
-  if (state) render();
-  else renderSetup();
+  fitBoard();
 });
 
 const saved = load();

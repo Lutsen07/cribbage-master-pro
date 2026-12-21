@@ -140,13 +140,12 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   min-width: 0;
   min-height: 0;
   height: 100%;
-  container-type: size;
   display: grid;
   place-items: center;
 }
 .board {
-  width: min(100cqw, 100cqh);
-  height: min(100cqw, 100cqh);
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
   display: grid;
@@ -279,9 +278,6 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   flex: 0 1 auto;
   min-height: 0;
 }
-.side-dice { display: none; }
-.side-dice .dice-stage { margin-top: 0; }
-.side-dice .dice-readout { color: #f7f1e6; }
 .prow {
   display: grid;
   grid-template-columns: 36px 1fr auto auto;
@@ -434,37 +430,31 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   .rules-flag { font-size: 12px; }
   #new-game { min-height: 44px; }
 }
+.rotate-msg {
+  display: none;
+}
 @media (orientation: portrait) {
-  .stage {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
-    gap: 6px;
-    padding: 6px 8px 8px;
+  #app,
+  .overlay {
+    visibility: hidden !important;
+    pointer-events: none !important;
   }
-  .side { overflow: hidden; gap: 6px; }
-  .side-dice { display: block; }
-  .center .dice-stage { display: none; }
-  .players {
+  .rotate-msg {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: var(--app-height, 100dvh);
+    margin: 0;
+    padding: 24px;
+    background: #123126;
+    color: #f7f1e6;
+    font-size: clamp(36px, 8vw, 64px);
+    font-weight: 800;
+    line-height: 1.15;
+    text-align: center;
+    z-index: 20;
     overflow: hidden;
   }
-  .prow {
-    grid-template-columns: 24px minmax(0, 1fr) auto auto;
-    min-height: 44px;
-    padding: 4px 6px;
-    font-size: 13px;
-    gap: 4px;
-  }
-  .prow .badge { min-width: 22px; height: 22px; font-size: 11px; }
-  .prompt { min-height: 40px; padding: 6px 8px; font-size: 14px; }
-  button.primary { min-height: 52px; font-size: 18px; }
-  .banner { min-height: 48px; padding: 4px 10px; }
-  .banner .who, .banner .cash { font-size: 16px; }
-  .center h2 { font-size: 28px; }
-  .rules-flag { font-size: 12px; }
-  #new-game { min-height: 44px; }
-  .setup h1 { font-size: 26px; }
-  .player-setup { grid-template-columns: 72px 1fr; }
 }

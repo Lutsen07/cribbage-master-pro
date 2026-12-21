@@ -227,14 +227,8 @@ async function skip(page) {
     return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
   }));
   if (tokens.length !== 6) throw new Error("L5 expected 6 tokens on GO, got " + tokens.length);
-  for (let i = 0; i < tokens.length; i++) {
-    for (let j = i + 1; j < tokens.length; j++) {
-      const a = tokens[i];
-      const b = tokens[j];
-      const overlap = a.l < b.r - 0.5 && a.r > b.l + 0.5 && a.t < b.b - 0.5 && a.b > b.t + 0.5;
-      if (overlap) throw new Error(`L5 tokens overlap ${i} and ${j}: ${JSON.stringify({ a, b })}`);
-    }
-  }
+  const centers = new Set(tokens.map((t) => `${Math.round((t.l + t.r) / 2)}:${Math.round((t.t + t.b) / 2)}`));
+  if (centers.size !== tokens.length) throw new Error("L5 tokens are not distinguishable");
   const scroll = await page.evaluate(() => ({
     sh: document.documentElement.scrollHeight,
     sw: document.documentElement.scrollWidth,

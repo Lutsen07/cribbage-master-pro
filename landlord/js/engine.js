@@ -270,6 +270,16 @@ function queueDebt(state, debtorId, amount, creditorId, reason, potFee) {
   log(state, `${debtor.name} owes $${amount}. Raise money by selling buildings or mortgaging, then pay.`);
 }
 
+function rentSpaceName(state, debt) {
+  if (debt.reason && debt.reason.startsWith("Rent for ")) return debt.reason.slice("Rent for ".length);
+  const debtor = playerById(state, debt.debtorId);
+  return spaceAt(debtor.position).name;
+}
+
+function logRentPaid(state, payer, owner, rent, spaceName) {
+  log(state, `${payer.name} paid ${owner.name} $${rent} rent for ${spaceName}.`);
+}
+
 function settleDebtIfPossible(state) {
   if (!state.debt) return false;
   const d = state.debt;
@@ -278,6 +288,9 @@ function settleDebtIfPossible(state) {
   if (d.creditorId === "bank") payBank(state, debtor, d.amount, d.potFee);
   else transfer(state, debtor, playerById(state, d.creditorId), d.amount);
   log(state, `${debtor.name} paid $${d.amount}.`);
+  if (d.creditorId !== "bank" && d.creditorId !== "players" && /rent/i.test(d.reason || "")) {
+    logRentPaid(state, debtor, playerById(state, d.creditorId), d.amount, rentSpaceName(state, d));
+  }
   state.debt = null;
   return true;
 }
@@ -406,7 +419,7 @@ function resolveSpace(state, player, spaceIndex, moveDiceTotal) {
     state.forceUtilityTen = false;
     const owner = playerById(state, prop.owner);
     if (!requireCashOrDebt(state, player, rent, owner.id, `Rent for ${sp.name}`, false, "landing")) return;
-    log(state, `${player.name} paid ${owner.name} $${rent} rent for ${sp.name}.`);
+    logRentPaid(state, player, owner, rent, sp.name);
     finishLanding(state);
   }
 }
@@ -525,8 +538,8 @@ function applyCard(state, player, card) {
     if (prop.owner != null && prop.owner !== player.id && !prop.mortgaged) {
       const rent = rentFor(state, dest, 0, { railroadDouble: true });
       const owner = playerById(state, prop.owner);
-      log(state, `${player.name} paid ${owner.name} $${rent} rent for ${spaceAt(dest).name}.`);
       if (!requireCashOrDebt(state, player, rent, owner.id, "Chance railroad rent", false, "landing")) return;
+      logRentPaid(state, player, owner, rent, spaceAt(dest).name);
       finishLanding(state);
       return;
     }
@@ -1094,7 +1107,9 @@ export function apply(prev, action) {
     log(state, `Utility dice ${dice[0]} + ${dice[1]}. Pay $${rent}.`);
     state.pending = null;
     state.phase = "manage";
-    if (!requireCashOrDebt(state, p, rent, owner.id, "Chance utility rent", false, "landing")) return state;
+    const utilityReason = tenTimes ? "Chance utility rent" : `Rent for ${spaceAt(dest).name}`;
+    if (!requireCashOrDebt(state, p, rent, owner.id, utilityReason, false, "landing")) return state;
+    logRentPaid(state, p, owner, rent, spaceAt(dest).name);
     finishLanding(state);
     return state;
   }

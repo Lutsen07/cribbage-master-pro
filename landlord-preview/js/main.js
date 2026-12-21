@@ -6,7 +6,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=live2";
+} from "./data.js?v=live3-rent";
 import {
   createGame,
   apply,
@@ -18,8 +18,11 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=live2";
-import { tokenSvg } from "./tokens.js?v=live2";
+} from "./engine.js?v=live3-rent";
+import { tokenSvg } from "./tokens.js?v=live3-rent";
+import { landingMessage } from "./landing.js?v=live3-rent";
+import { boardTileLabel } from "./board-label.js?v=live3-rent";
+import { noticesFromLog } from "./notices.js?v=live3-rent";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -238,42 +241,10 @@ function paintLandingLabel() {
     return;
   }
   landLabelEl.hidden = false;
-  landLabelEl.textContent = `${landing.name} landed on ${landing.spaceName}`;
-}
-
-function noticesFromLog(lines) {
-  const out = [];
-  for (const line of lines) {
-    let m = line.match(/^(.+) passed GO and collected \$(\d+)\.$/);
-    if (m) { out.push(`+$${m[2]} Passed GO`); continue; }
-    m = line.match(/^(.+) landed on GO and collected \$(\d+)\.$/);
-    if (m) { out.push(`Landed on GO`); out.push(`+$${m[2]} Landed on GO`); continue; }
-    m = line.match(/^(.+) paid (.+) \$(\d+) rent for (.+)\.$/);
-    if (m) {
-      out.push(`Paid $${m[3]} rent to ${m[2]} for ${m[4]}`);
-      out.push(`${m[2]} collected $${m[3]} rent`);
-      continue;
-    }
-    m = line.match(/^(.+) paid \$(\d+) (Income Tax|Luxury Tax) to the Bank\.$/);
-    if (m) { out.push(`${m[1]} paid $${m[2]} ${m[3]}`); continue; }
-    m = line.match(/^(.+) collected \$(\d+)\.$/);
-    if (m) { out.push(`${m[1]} collected $${m[2]}`); continue; }
-    m = line.match(/^(.+) paid \$(\d+) to the Bank\.$/);
-    if (m) { out.push(`${m[1]} paid $${m[2]} to the Bank`); continue; }
-    m = line.match(/^(.+) paid \$(\d+) to each other player\.$/);
-    if (m) { out.push(`${m[1]} paid $${m[2]} to each other player`); continue; }
-    m = line.match(/^(.+) bought (.+) for \$(\d+)\.$/);
-    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
-    m = line.match(/^(.+) paid \$(\d+) and is out of Jail/);
-    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
-    m = line.match(/^(.+) did not roll doubles on the third try, paid \$(\d+)/);
-    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
-    m = line.match(/^(.+) landed on Free Parking and collected the \$(\d+) pot\.$/);
-    if (m) { out.push(`${m[1]} collected $${m[2]} Free Parking pot`); continue; }
-    m = line.match(/^(.+) won (.+) for \$(\d+)\.$/);
-    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
-  }
-  return out;
+  const detail = landingMessage(state, landing.playerId);
+  landLabelEl.textContent = detail
+    ? `${landing.name} landed on ${landing.spaceName}. ${detail}`
+    : `${landing.name} landed on ${landing.spaceName}`;
 }
 
 function showToast(text) {
@@ -303,7 +274,7 @@ function noteMoney(before, after) {
   for (const p of after.players) {
     const prev = before.players.find((b) => b.id === p.id);
     if (!prev || prev.cash === p.cash) continue;
-    cashFlash[p.id] = p.cash > prev.cash ? "flash-up" : "flash-down";
+    cashFlash[p.id] = { dir: p.cash > prev.cash ? "flash-up" : "flash-down", delta: p.cash - prev.cash };
   }
   if (Object.keys(cashFlash).length) {
     window.setTimeout(() => {
@@ -331,8 +302,22 @@ function fitBoard() {
   const size = Math.max(0, Math.floor(Math.min(availH, availW)));
   boardEl.style.width = `${size}px`;
   boardEl.style.height = `${size}px`;
-  const font = Math.max(11, Math.min(16, Math.round(size / 52)));
+  const font = Math.max(16, Math.min(16, Math.round(size / 46)));
   boardEl.style.setProperty("--space-font", `${font}px`);
+  fitRentLabels();
+}
+
+function fitRentLabels() {
+  for (const el of boardEl.querySelectorAll(".pr.rent, .pr.utility, .pr.mortgaged")) {
+    el.style.transform = "";
+    const need = el.scrollWidth;
+    const have = el.clientWidth;
+    if (need > have + 1 && have > 0) {
+      const scale = Math.max(0.7, have / need);
+      el.style.transform = `scaleX(${scale})`;
+      el.style.transformOrigin = "center center";
+    }
+  }
 }
 
 function renderBoard() {
@@ -348,14 +333,16 @@ function renderBoard() {
     let marks = "";
     if (houses === 5) marks = `<span class="hotel"></span>`;
     else marks = Array.from({ length: houses }, () => `<span class="house"></span>`).join("");
+    const tile = boardTileLabel(state, i);
+    const tileStyle = tile.color ? ` style="color:${tile.color}"` : "";
     cells.push(`
       <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         <span class="nm">${sp.shortName}</span>
-        ${sp.price ? `<span class="pr">${money(sp.price)}</span>` : ""}
+        ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens">${here.map((p) => `<span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
+        <span class="tokens" data-count="${here.length}">${here.map((p) => `<span class="tok" style="background:${p.color};border-color:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
         <span class="own" style="border-color:${owner ? owner.color : "transparent"}"></span>
       </button>
     `);
@@ -441,7 +428,7 @@ function renderPlayers() {
     <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
       <span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>
       <span>${escapeAttr(p.name)}${p.bankrupt ? " · out" : ""}${p.inJail ? " · Jail" : ""}</span>
-      <span class="cash ${cashFlash[p.id] || ""}">${p.bankrupt ? "—" : money(p.cash)}</span>
+      <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${p.bankrupt ? "—" : money(p.cash)}${cashFlash[p.id] ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
       <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
     </button>
   `).join("");
@@ -592,7 +579,12 @@ function render() {
     delete overlayEl.dataset.buy;
   }
   if (state.phase === "gameover") showWinner();
-  paintLandingLabel();
+  if (state.phase === "jail" && !moveAnim) {
+    landLabelEl.hidden = false;
+    landLabelEl.textContent = landingMessage(state);
+  } else {
+    paintLandingLabel();
+  }
   fitBoard();
 }
 
@@ -664,16 +656,17 @@ function showDeed(index) {
     body += `<table>`;
     body += `<tr><td>Price</td><td>${money(sp.price)}</td></tr>`;
     if (sp.type === "street") {
-      body += `<tr><td>Rent</td><td>${money(sp.rents[0])}</td></tr>`;
-      body += `<tr><td>Rent with color set</td><td>${money(sp.rents[0] * 2)}</td></tr>`;
-      const currentRent = prop && !prop.mortgaged ? rentFor(state, index, 0) : null;
+      const ownedSet = prop && prop.owner != null && GROUP_MEMBERS[sp.group].every((i) => state.props[i].owner === prop.owner);
+      const baseNow = prop && !prop.mortgaged && prop.houses === 0 && !ownedSet;
+      const setNow = prop && !prop.mortgaged && prop.houses === 0 && ownedSet;
+      body += `<tr class="${baseNow ? "current-rent" : ""}" ${baseNow ? "data-current-rent=\"1\"" : ""}><td>Rent${baseNow ? " (current)" : ""}</td><td>${money(sp.rents[0])}</td></tr>`;
+      body += `<tr class="${setNow ? "current-rent" : ""}" ${setNow ? "data-current-rent=\"1\"" : ""}><td>Rent with color set${setNow ? " (current)" : ""}</td><td>${money(sp.rents[0] * 2)}</td></tr>`;
       for (let h = 1; h <= 4; h++) {
         const current = prop && prop.houses === h;
         body += `<tr class="${current ? "current-rent" : ""}" ${current ? "data-current-rent=\"1\"" : ""}><td>Rent with ${h} house${h > 1 ? "s" : ""}${current ? " (current)" : ""}</td><td>${deedMoney(sp.rents[h])}</td></tr>`;
       }
       const hotelNow = prop && prop.houses === 5;
       body += `<tr class="${hotelNow ? "current-rent" : ""}" ${hotelNow ? "data-current-rent=\"1\"" : ""}><td>Rent with hotel${hotelNow ? " (current)" : ""}</td><td>${deedMoney(sp.rents[5])}</td></tr>`;
-      void currentRent;
       body += `<tr><td>House / hotel cost</td><td>${money(sp.houseCost)}</td></tr>`;
     } else if (sp.type === "railroad") {
       body += `<tr><td>Rent, 1 railroad</td><td>${money(RULES.railroadRents[0])}</td></tr>`;
@@ -689,8 +682,21 @@ function showDeed(index) {
     if (prop) {
       body += `<tr><td>Buildings</td><td>${prop.houses === 5 ? "Hotel" : prop.houses + " houses"}</td></tr>`;
       body += `<tr><td>Mortgaged</td><td>${prop.mortgaged ? "Yes" : "No"}</td></tr>`;
-      if (owner && !prop.mortgaged && state.dice) {
-        body += `<tr><td>Rent due now</td><td>${money(rentFor(state, index, state.dice[0] + state.dice[1]))}</td></tr>`;
+      if (owner && !prop.mortgaged) {
+        if (sp.type === "utility" && state.phase === "utilityRoll") {
+          const both = GROUP_MEMBERS.utility.every((i) => state.props[i].owner === prop.owner);
+          const ten = state.pending?.tenTimes || both;
+          body += `<tr><td>Rent due now</td><td>${ten ? "10× dice" : "4× dice"}</td></tr>`;
+        } else if (state.dice) {
+          const diceTotal = state.dice[0] + state.dice[1];
+          const due = rentFor(state, index, diceTotal, {
+            railroadDouble: state.rentMultiplier === RULES.railroadChanceMultiplier && sp.type === "railroad",
+            utilityTen: !!state.forceUtilityTen && sp.type === "utility",
+          });
+          body += `<tr><td>Rent due now</td><td>${money(due)}</td></tr>`;
+        } else if (sp.type !== "utility") {
+          body += `<tr><td>Rent due now</td><td>${money(rentFor(state, index, 0))}</td></tr>`;
+        }
       }
     }
     body += `</table>`;

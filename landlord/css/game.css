@@ -187,6 +187,12 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 }
 .space .nm { font-weight: 800; padding: 0; font-size: var(--space-font, 16px); }
 .space .pr { color: #3d4a40; font-size: calc(var(--space-font, 16px) - 1px); font-weight: 700; }
+.space .pr.rent, .space .pr.utility, .space .pr.mortgaged {
+  font-weight: 800;
+  white-space: nowrap;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
 .space.landed {
   box-shadow: inset 0 0 0 4px var(--land, #c9a227), 0 0 12px var(--land, #c9a227);
   z-index: 2;
@@ -331,6 +337,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .prow .cash { font-weight: 800; font-size: 18px; }
 .prow .cash.flash-up { color: #b7f0c2; }
 .prow .cash.flash-down { color: #ffb4a8; }
+.prow .cash-delta { font-weight: 800; margin-left: 4px; }
 .badge {
   min-width: 28px;
   height: 28px;

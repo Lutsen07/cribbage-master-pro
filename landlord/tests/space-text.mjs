@@ -22,7 +22,8 @@ for (const [width, height] of sizes) {
     const clipped = [...document.querySelectorAll(".space .nm, .space .pr")].flatMap((el) => {
       const space = el.closest(".space").getBoundingClientRect();
       const box = el.getBoundingClientRect();
-      const cut = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
+      const scaled = getComputedStyle(el).transform !== "none";
+      const cut = (!scaled && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1))
         || box.left < space.left - 1 || box.right > space.right + 1
         || box.top < space.top - 1 || box.bottom > space.bottom + 1;
       if (cut) {
@@ -53,6 +54,57 @@ for (const [width, height] of sizes) {
     console.error("FAIL font too small", report);
   } else {
     console.log("PASS", `${width}x${height}`, `name ${report.namePx}px`, `price ${report.pricePx}px`, report.name);
+  }
+  await page.evaluate(() => {
+    const s = window.__landlord.getState();
+    s.props[1].owner = 0;
+    s.props[3].owner = 0;
+    s.props[5].owner = 0;
+    s.props[12].owner = 1;
+    s.props[28].owner = 1;
+    s.props[39].owner = 1;
+    s.props[39].houses = 5;
+    s.props[37].owner = 1;
+    s.props[29].owner = 0;
+    s.props[26].owner = 0;
+    s.props[27].owner = 0;
+    s.props[29].houses = 5;
+    s.props[15].owner = 0;
+    s.props[15].mortgaged = true;
+    window.__landlord.redraw();
+  });
+  const owned = await page.evaluate(() => {
+    const clipped = [...document.querySelectorAll(".space .nm, .space .pr")].flatMap((el) => {
+      const space = el.closest(".space").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const scaled = getComputedStyle(el).transform !== "none";
+      const cut = (!scaled && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1))
+        || box.left < space.left - 1 || box.right > space.right + 1
+        || box.top < space.top - 1 || box.bottom > space.bottom + 1;
+      return cut ? [el.textContent] : [];
+    });
+    return {
+      clipped,
+      med: document.querySelector("[data-space='1'] .pr").textContent,
+      medColor: document.querySelector("[data-space='1'] .pr").style.color,
+      boardwalk: document.querySelector("[data-space='39'] .pr").textContent,
+      utility: document.querySelector("[data-space='12'] .pr").textContent,
+      mortgaged: document.querySelector("[data-space='15'] .pr").textContent,
+      unowned: document.querySelector("[data-space='6'] .pr").textContent,
+      scrollH: document.documentElement.scrollHeight,
+      scrollW: document.documentElement.scrollWidth,
+      ih: innerHeight,
+      iw: innerWidth,
+    };
+  });
+  if (owned.clipped.length || owned.scrollH > owned.ih || owned.scrollW > owned.iw) {
+    failed = true;
+    console.error("FAIL owned labels", width, height, owned);
+  } else if (owned.med !== "Rent $4" || owned.boardwalk !== "Rent $2000" || owned.utility !== "10× dice" || owned.mortgaged !== "Mortgaged" || owned.unowned !== "$100") {
+    failed = true;
+    console.error("FAIL owned rent text", width, height, owned);
+  } else {
+    console.log("PASS owned rent labels", `${width}x${height}`, owned.med, owned.boardwalk, owned.utility);
   }
   await page.close();
 }

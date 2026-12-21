@@ -1,5 +1,5 @@
 /* Landlord offline cache. Scope is this folder only. Network first, cache only when offline. */
-const CACHE = "landlord-v6";
+const CACHE = "landlord-v7";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,8 @@ const ASSETS = [
   "./js/engine.js",
   "./js/tokens.js",
   "./js/landing.js",
+  "./js/board-label.js",
+  "./js/notices.js",
   "./manifest.webmanifest",
   "./icons/icon-180.png",
   "./icons/icon-192.png",

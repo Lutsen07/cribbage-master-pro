@@ -32,6 +32,7 @@ const promptEl = document.getElementById("prompt");
 const actionsEl = document.getElementById("actions");
 const overlayEl = document.getElementById("overlay");
 const rulesFlag = document.getElementById("rules-flag");
+const sideDiceEl = document.getElementById("side-dice");
 
 let state = null;
 let setup = freshSetup();
@@ -136,6 +137,16 @@ function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
+function isPortrait() {
+  return window.matchMedia("(orientation: portrait)").matches;
+}
+
+function syncAppHeight() {
+  const vv = window.visualViewport;
+  const height = Math.round(vv && vv.height ? vv.height : window.innerHeight);
+  document.documentElement.style.setProperty("--app-height", `${height}px`);
+}
+
 function renderBoard() {
   const cells = [];
   for (let i = 0; i < 40; i++) {
@@ -161,14 +172,22 @@ function renderBoard() {
       </button>
     `);
   }
+  const portrait = isPortrait();
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
       <h2>LANDLORD</h2>
-      ${diceHtml()}
+      ${portrait ? "" : diceHtml()}
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : "Free Parking pays nothing"}</p>
       <p>Bank houses ${state.housesLeft} · hotels ${state.hotelsLeft}</p>
     </div>
   `;
+  if (portrait) {
+    sideDiceEl.hidden = false;
+    sideDiceEl.innerHTML = diceHtml();
+  } else {
+    sideDiceEl.hidden = true;
+    sideDiceEl.innerHTML = "";
+  }
   maybeAnimateDice();
 }
 
@@ -400,15 +419,19 @@ function showBuyDeed(index) {
   overlayEl.hidden = false;
   overlayEl.dataset.buy = "1";
   overlayEl.innerHTML = `
-    <div class="sheet" data-buy-deed="${index}">
-      <h2>Title deed</h2>
-      <p>${escapeAttr(sp.name)} is unowned.</p>
-      <p>Printed price ${money(price)}. Your cash ${money(p.cash)}.</p>
-      ${canBuy
-        ? `<button type="button" class="primary" data-act="buy">Buy ${money(price)}</button>`
-        : `<p>Not enough cash to buy. Raise cash by mortgaging or selling houses, or send it to auction.</p>
-           <button type="button" data-act="raiseBuy">Raise cash</button>`}
-      <button type="button" data-act="declineBuy">Auction</button>
+    <div class="sheet sheet-sticky" data-buy-deed="${index}">
+      <div class="sheet-body">
+        <h2>Title deed</h2>
+        <p>${escapeAttr(sp.name)} is unowned.</p>
+        <p>Printed price ${money(price)}. Your cash ${money(p.cash)}.</p>
+        ${canBuy ? "" : `<p>Not enough cash to buy. Raise cash by mortgaging or selling houses, or send it to auction.</p>`}
+      </div>
+      <div class="sheet-foot">
+        ${canBuy
+          ? `<button type="button" class="primary" data-act="buy">Buy ${money(price)}</button>`
+          : `<button type="button" data-act="raiseBuy">Raise cash</button>`}
+        <button type="button" data-act="declineBuy">Auction</button>
+      </div>
     </div>
   `;
 }
@@ -417,10 +440,14 @@ function showCard(cardId) {
   const card = cardById(cardId);
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet" data-card="${card.deck}">
-      <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
-      <p>${escapeAttr(card.text)}</p>
-      <button type="button" class="primary" data-act="ackCard">Continue</button>
+    <div class="sheet sheet-sticky" data-card="${card.deck}">
+      <div class="sheet-body">
+        <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
+        <p>${escapeAttr(card.text)}</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" data-act="ackCard">Continue</button>
+      </div>
     </div>
   `;
 }
@@ -429,10 +456,14 @@ function showWinner() {
   const w = state.players.find((p) => p.id === state.winnerId);
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet winner">
-      <h2>${escapeAttr(w.name)} wins</h2>
-      <p>Last player left in the game.</p>
-      <button type="button" class="primary" id="winner-new">New game</button>
+    <div class="sheet sheet-sticky winner">
+      <div class="sheet-body">
+        <h2>${escapeAttr(w.name)} wins</h2>
+        <p>Last player left in the game.</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="winner-new">New game</button>
+      </div>
     </div>
   `;
 }
@@ -482,7 +513,7 @@ function showDeed(index) {
     body += `<p>${spaceBlurb(sp)}</p>`;
   }
   overlayEl.hidden = false;
-  overlayEl.innerHTML = `<div class="sheet"><h2>Title deed</h2>${body}<button type="button" class="primary" data-close="1">Close</button></div>`;
+  overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body"><h2>Title deed</h2>${body}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
 }
 
 function spaceBlurb(sp) {
@@ -558,20 +589,24 @@ function showTrade() {
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet">
-      <h2>Trade</h2>
-      <p>${escapeAttr(from.name)} trades with</p>
-      <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
-      <p>${escapeAttr(from.name)} gives cash</p>
-      <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
-      <p>Properties</p>
-      <div class="trade-props">${list(from.id, "give")}</div>
-      <p>${escapeAttr(to.name)} gives cash</p>
-      <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
-      <p>Properties</p>
-      <div class="trade-props">${list(to.id, "want")}</div>
-      <button type="button" class="primary" id="offer-trade">Offer trade</button>
-      <button type="button" data-close="1">Cancel</button>
+    <div class="sheet sheet-sticky">
+      <div class="sheet-body">
+        <h2>Trade</h2>
+        <p>${escapeAttr(from.name)} trades with</p>
+        <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
+        <p>${escapeAttr(from.name)} gives cash</p>
+        <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
+        <p>Properties</p>
+        <div class="trade-props">${list(from.id, "give")}</div>
+        <p>${escapeAttr(to.name)} gives cash</p>
+        <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
+        <p>Properties</p>
+        <div class="trade-props">${list(to.id, "want")}</div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="offer-trade">Offer trade</button>
+        <button type="button" data-close="1">Cancel</button>
+      </div>
     </div>
   `;
 }
@@ -737,11 +772,15 @@ function onAction(e) {
 function askNewGame() {
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet">
-      <h2>Start a new game?</h2>
-      <p>This clears the saved game on this iPad.</p>
-      <button type="button" class="danger" id="confirm-new">Yes, new game</button>
-      <button type="button" data-close="1">Keep playing</button>
+    <div class="sheet sheet-sticky">
+      <div class="sheet-body">
+        <h2>Start a new game?</h2>
+        <p>This clears the saved game on this iPad.</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="danger" id="confirm-new">Yes, new game</button>
+        <button type="button" data-close="1">Keep playing</button>
+      </div>
     </div>
   `;
   overlayEl.querySelector("#confirm-new").onclick = () => {
@@ -764,6 +803,20 @@ window.__landlord = {
     state.forcedDice = [pair];
   },
 };
+
+syncAppHeight();
+window.visualViewport?.addEventListener("resize", syncAppHeight);
+window.visualViewport?.addEventListener("scroll", syncAppHeight);
+window.addEventListener("resize", () => {
+  syncAppHeight();
+  if (state) render();
+  else renderSetup();
+});
+window.addEventListener("orientationchange", () => {
+  syncAppHeight();
+  if (state) render();
+  else renderSetup();
+});
 
 const saved = load();
 if (saved && saved.phase !== "gameover") {

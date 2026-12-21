@@ -12,8 +12,12 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0;
-  height: 100%;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  max-height: var(--app-height, 100dvh);
   overflow: hidden;
+  position: fixed;
+  inset: 0;
   overscroll-behavior: none;
   touch-action: manipulation;
   background: var(--felt-deep);
@@ -40,7 +44,11 @@ button.primary {
 }
 button.danger { background: #f1c0b8; }
 button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(255,255,255,0.35); }
-#app, .setup, .game { height: 100%; }
+#app, .setup, .game {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
 [hidden] { display: none !important; }
 .setup {
   height: 100%;
@@ -261,15 +269,19 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   flex-direction: column;
   gap: 8px;
   color: #f7f1e6;
-  overflow: auto;
+  overflow: hidden;
 }
 .players {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: auto;
-  max-height: 42%;
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-height: 0;
 }
+.side-dice { display: none; }
+.side-dice .dice-stage { margin-top: 0; }
+.side-dice .dice-readout { color: #f7f1e6; }
 .prow {
   display: grid;
   grid-template-columns: 36px 1fr auto auto;
@@ -314,20 +326,42 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .trade-summary { margin: 0; font-size: 16px; font-weight: 700; }
 .trade-props { display: flex; flex-wrap: wrap; gap: 8px; }
 .trade-prop {
+  flex: 1 1 calc(50% - 8px);
   width: auto;
-  min-width: 96px;
+  min-width: 0;
+  max-width: 100%;
   min-height: 56px;
   padding: 8px 12px 8px 16px;
   font-size: 16px;
   border-left: 6px solid var(--strip, #5d6d7e);
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .trade-prop.on { background: #e9c46a; }
-.sheet-sticky { display: flex; flex-direction: column; padding-bottom: 0; }
-.sheet-sticky .sheet-body { overflow: auto; padding-bottom: 8px; }
+.sheet-sticky {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.sheet-sticky .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+.sheet-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  background: #f7f1e6;
+}
+.sheet-foot button { flex: 1 1 140px; }
 .sheet-close {
-  position: sticky;
-  bottom: 0;
+  flex: 0 0 auto;
   background: #e9c46a;
   width: 100%;
   margin-top: 8px;
@@ -339,16 +373,21 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .overlay {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: var(--app-height, 100dvh);
   background: rgba(8, 16, 12, 0.55);
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 10px;
   z-index: 5;
+  overflow: hidden;
 }
 .sheet {
   width: min(560px, 100%);
-  max-height: 92%;
-  overflow: auto;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: #f7f1e6;
   color: #1c1915;
   border-radius: 18px;
@@ -379,4 +418,53 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   .center h2 { font-size: 28px; }
   .space { font-size: 8px; }
   .banner .who { font-size: 18px; }
+}
+@media (orientation: landscape) and (max-height: 800px) {
+  .banner { min-height: 48px; padding: 4px 10px; }
+  .banner .who, .banner .cash { font-size: 18px; }
+  .stage { gap: 8px; padding: 6px 8px 8px; }
+  .prow { min-height: 44px; padding: 4px 8px; }
+  .players { gap: 4px; }
+  .prompt { min-height: 44px; padding: 6px 10px; font-size: 14px; }
+  button.primary { min-height: 52px; font-size: 18px; }
+  .die { width: 52px; height: 52px; padding: 6px; }
+  .die .pip { width: 9px; height: 9px; }
+  .dice-readout { font-size: 16px; margin-top: 4px; }
+  .center h2 { font-size: 24px; }
+  .rules-flag { font-size: 12px; }
+  #new-game { min-height: 44px; }
+}
+@media (orientation: portrait) {
+  .stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 6px 8px 8px;
+  }
+  .side { overflow: hidden; gap: 6px; }
+  .side-dice { display: block; }
+  .center .dice-stage { display: none; }
+  .players {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    overflow: hidden;
+  }
+  .prow {
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    min-height: 44px;
+    padding: 4px 6px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .prow .badge { min-width: 22px; height: 22px; font-size: 11px; }
+  .prompt { min-height: 40px; padding: 6px 8px; font-size: 14px; }
+  button.primary { min-height: 52px; font-size: 18px; }
+  .banner { min-height: 48px; padding: 4px 10px; }
+  .banner .who, .banner .cash { font-size: 16px; }
+  .center h2 { font-size: 28px; }
+  .rules-flag { font-size: 12px; }
+  #new-game { min-height: 44px; }
+  .setup h1 { font-size: 26px; }
+  .player-setup { grid-template-columns: 72px 1fr; }
 }

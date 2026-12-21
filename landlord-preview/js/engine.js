@@ -13,9 +13,10 @@ import {
   PROPERTY_INDEXES,
   cardById,
   SAVE_VERSION,
-} from "./data.js";
+  SCHEMA_VERSION,
+} from "./data.js?v=live2";
 
-export { SAVE_VERSION };
+export { SAVE_VERSION, SCHEMA_VERSION };
 
 const STREET_GROUPS = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue"];
 
@@ -145,7 +146,9 @@ export function netWorthRaise(state, playerId) {
   for (const i of ownedIndexes(state, playerId)) {
     const sp = spaceAt(i);
     const p = state.props[i];
-    if (p.houses === RULES.hotelLevel) total += sellBack(sp.hotelCost) + RULES.housesBeforeHotel * sellBack(sp.houseCost);
+    if (p.houses === RULES.hotelLevel) {
+      if (state.housesLeft >= RULES.housesBeforeHotel) total += sellBack(sp.hotelCost) + RULES.housesBeforeHotel * sellBack(sp.houseCost);
+    }
     else total += p.houses * sellBack(sp.houseCost);
     if (!p.mortgaged) total += sp.mortgage;
   }
@@ -182,6 +185,7 @@ function beginTurn(state) {
   state.utilityDice = null;
   state.rentMultiplier = 1;
   state.pending = null;
+  state.turnLogStart = state.log.length;
   if (p.inJail) {
     state.phase = "jail";
     log(state, `${p.name} is in Jail. Pay $${RULES.jailFine}, use a Get Out of Jail Free card, or roll for doubles.`);
@@ -318,7 +322,9 @@ function finishLanding(state) {
   if (state.auction) return;
   if (state.pending && (state.pending.type === "buy" || state.pending.type === "card" || state.pending.type === "utilityRoll")) return;
   if (p.inJail) {
-    endTurnOrExtra(state);
+    state.phase = "manage";
+    state.extraRoll = false;
+    log(state, `${p.name} is in Jail. Turn over.`);
     return;
   }
   if (state.extraRoll) {
@@ -361,8 +367,8 @@ function resolveSpace(state, player, spaceIndex, moveDiceTotal) {
   }
   if (sp.type === "tax") {
     const potFee = true;
-    log(state, `${player.name} landed on ${sp.name} and owes $${sp.tax}.`);
     if (!requireCashOrDebt(state, player, sp.tax, "bank", sp.name, potFee, "landing")) return;
+    log(state, `${player.name} paid $${sp.tax} ${sp.name} to the Bank.`);
     finishLanding(state);
     return;
   }
@@ -386,6 +392,12 @@ function resolveSpace(state, player, spaceIndex, moveDiceTotal) {
       finishLanding(state);
       return;
     }
+    if (sp.type === "utility" && !state.forceUtilityTen) {
+      state.phase = "utilityRoll";
+      state.pending = { type: "utilityRoll", spaceIndex, playerId: player.id, tenTimes: false };
+      log(state, `${player.name} landed on ${sp.name}. Throw the dice to determine the rent.`);
+      return;
+    }
     const diceTotal = state.utilityDice || moveDiceTotal || 0;
     const rent = rentFor(state, spaceIndex, diceTotal, {
       railroadDouble: state.rentMultiplier === RULES.railroadChanceMultiplier && sp.type === "railroad",
@@ -393,8 +405,8 @@ function resolveSpace(state, player, spaceIndex, moveDiceTotal) {
     });
     state.forceUtilityTen = false;
     const owner = playerById(state, prop.owner);
-    log(state, `${player.name} owes ${owner.name} $${rent} rent for ${sp.name}.`);
     if (!requireCashOrDebt(state, player, rent, owner.id, `Rent for ${sp.name}`, false, "landing")) return;
+    log(state, `${player.name} paid ${owner.name} $${rent} rent for ${sp.name}.`);
     finishLanding(state);
   }
 }
@@ -513,7 +525,7 @@ function applyCard(state, player, card) {
     if (prop.owner != null && prop.owner !== player.id && !prop.mortgaged) {
       const rent = rentFor(state, dest, 0, { railroadDouble: true });
       const owner = playerById(state, prop.owner);
-      log(state, `Chance: pay twice the railroad rent, $${rent}, to ${owner.name}.`);
+      log(state, `${player.name} paid ${owner.name} $${rent} rent for ${spaceAt(dest).name}.`);
       if (!requireCashOrDebt(state, player, rent, owner.id, "Chance railroad rent", false, "landing")) return;
       finishLanding(state);
       return;
@@ -531,7 +543,7 @@ function applyCard(state, player, card) {
     const prop = state.props[dest];
     if (prop.owner != null && prop.owner !== player.id && !prop.mortgaged) {
       state.phase = "utilityRoll";
-      state.pending = { type: "utilityRoll", spaceIndex: dest, playerId: player.id };
+      state.pending = { type: "utilityRoll", spaceIndex: dest, playerId: player.id, tenTimes: true };
       log(state, `Throw the dice and pay ${playerById(state, prop.owner).name} 10 times the amount thrown.`);
       return;
     }
@@ -584,14 +596,17 @@ function doMoveRoll(state, dice) {
   if (doubles) {
     state.doublesCount += 1;
     if (state.doublesCount >= RULES.doublesToJail) {
+      state.rollNote = "3rd doubles, go to Jail";
       sendToJail(state, p);
       finishLanding(state);
       return;
     }
     state.extraRoll = true;
+    state.rollNote = "Doubles! Roll again";
   } else {
     state.doublesCount = 0;
     state.extraRoll = false;
+    state.rollNote = "";
   }
   moveForward(state, p, total);
   state.utilityDice = total;
@@ -617,6 +632,7 @@ export function createGame(setup) {
   for (const i of PROPERTY_INDEXES) props[i] = { owner: null, houses: 0, mortgaged: false };
   const state = {
     saveVersion: SAVE_VERSION,
+    schemaVersion: SCHEMA_VERSION,
     settings: { freeParkingPot: !!setup.freeParkingPot },
     players,
     currentIndex: 0,
@@ -662,11 +678,10 @@ function canManage(state, playerId) {
   if (!p || p.bankrupt) return false;
   if (state.phase === "gameover" || state.phase === "setup") return false;
   if (state.debt) return state.debt.debtorId === playerId;
-  if (state.phase === "auction" || state.phase === "buy" || state.phase === "card" || state.phase === "utilityRoll") {
-    // Building is allowed any time under official rules, but a pending buy/card should be resolved first
-    // so the turn stays understandable. Debt raising is the exception.
+  if (state.phase === "auction" || state.phase === "card" || state.phase === "utilityRoll") {
     return false;
   }
+  if (state.phase === "buy") return playerId === state.players[state.currentIndex].id;
   return true;
 }
 
@@ -682,9 +697,7 @@ export function buildCheck(state, playerId, spaceIndex) {
   const min = Math.min(...members.map((i) => state.props[i].houses));
   if (prop.houses > min) return "Build evenly. Put a house on the streets with fewer houses first.";
   if (prop.houses === RULES.housesBeforeHotel) {
-    if (state.hotelsLeft < 1) return "The Bank has no hotels left.";
-    if (playerById(state, playerId).cash < sp.hotelCost) return "Not enough cash for a hotel.";
-    return null;
+    return "That street already has 4 houses. Buy a hotel instead.";
   }
   if (state.housesLeft < 1) return "The Bank has no houses left.";
   if (playerById(state, playerId).cash < sp.houseCost) return "Not enough cash for a house.";
@@ -711,18 +724,31 @@ function doBuild(state, playerId, spaceIndex) {
   const sp = spaceAt(spaceIndex);
   const prop = state.props[spaceIndex];
   const player = playerById(state, playerId);
-  if (prop.houses === RULES.housesBeforeHotel) {
-    payBank(state, player, sp.hotelCost, false);
-    state.housesLeft += RULES.housesBeforeHotel;
-    state.hotelsLeft -= 1;
-    prop.houses = RULES.hotelLevel;
-    log(state, `${player.name} built a hotel on ${sp.name}.`);
-  } else {
-    payBank(state, player, sp.houseCost, false);
-    state.housesLeft -= 1;
-    prop.houses += 1;
-    log(state, `${player.name} built a house on ${sp.name}.`);
+  payBank(state, player, sp.houseCost, false);
+  state.housesLeft -= 1;
+  prop.houses += 1;
+  log(state, `${player.name} built a house on ${sp.name}.`);
+}
+
+function doBuildHotel(state, playerId, spaceIndex) {
+  const sp = spaceAt(spaceIndex);
+  const prop = state.props[spaceIndex];
+  if (!sp || sp.type !== "street" || !prop || prop.owner !== playerId) throw new Error("You cannot buy a hotel there.");
+  if (!groupOwnedBy(state, sp.group, playerId)) throw new Error("You need the whole color set to build.");
+  if (groupHasMortgage(state, sp.group)) throw new Error("Unmortgage every street in this set before building.");
+  const members = GROUP_MEMBERS[sp.group];
+  if (!members.every((i) => state.props[i].houses === RULES.housesBeforeHotel)) {
+    throw new Error("Every street in the set needs 4 houses before a hotel.");
   }
+  if (prop.houses !== RULES.housesBeforeHotel) throw new Error("That street needs 4 houses before a hotel.");
+  if (state.hotelsLeft < 1) throw new Error("The Bank has no hotels left.");
+  const player = playerById(state, playerId);
+  if (player.cash < sp.hotelCost) throw new Error("Not enough cash for a hotel.");
+  payBank(state, player, sp.hotelCost, false);
+  state.housesLeft += RULES.housesBeforeHotel;
+  state.hotelsLeft -= 1;
+  prop.houses = RULES.hotelLevel;
+  log(state, `${player.name} built a hotel on ${sp.name}.`);
 }
 
 function doSell(state, playerId, spaceIndex) {
@@ -850,8 +876,7 @@ function continueBankAuctions(state) {
   if (!q.length) {
     state.bankAuctionQueue = null;
     if (!checkWinner(state)) {
-      state.currentIndex = nextAliveIndex(state, state.currentIndex);
-      beginTurn(state);
+      state.phase = "manage";
     }
     return;
   }
@@ -896,11 +921,21 @@ function settleInterestQueue(state) {
   return true;
 }
 
+export function canRaiseCash(state, playerId) {
+  for (const i of ownedIndexes(state, playerId)) {
+    if (!sellCheck(state, playerId, i)) return true;
+    const sp = spaceAt(i);
+    const prop = state.props[i];
+    if (!prop.mortgaged && !(sp.type === "street" && groupBuildings(state, sp.group) > 0)) return true;
+  }
+  return false;
+}
+
 function bankrupt(state) {
   const d = state.debt;
   if (!d) throw new Error("No debt to settle.");
   const debtor = playerById(state, d.debtorId);
-  if (netWorthRaise(state, debtor.id) >= d.amount && debtor.cash < d.amount) {
+  if (debtor.cash < d.amount && canRaiseCash(state, debtor.id)) {
     throw new Error("You can still raise the money. Sell buildings or mortgage first.");
   }
   // Sell any remaining buildings at half price into the debtor's cash first.
@@ -920,11 +955,12 @@ function bankrupt(state) {
     debtor.jailCards = [];
     debtor.bankrupt = true;
     debtor.inJail = false;
+    state.doublesCount = 0;
+    state.extraRoll = false;
     log(state, `${debtor.name} is bankrupt. The Bank auctions their properties.`);
     state.debt = null;
     state.pending = null;
     state.bankAuctionQueue = taken;
-    if (checkWinner(state)) return;
     continueBankAuctions(state);
     return;
   }
@@ -957,6 +993,14 @@ function payEachAfterRaise(state) {
   log(state, `${player.name} paid $${each} to each other player.`);
   finishCard(state);
   return true;
+}
+
+export function applyAction(prev, action) {
+  return apply(prev, action);
+}
+
+export function snapshot(state) {
+  return JSON.parse(serialize(state));
 }
 
 export function apply(prev, action) {
@@ -1007,7 +1051,8 @@ export function apply(prev, action) {
       state.doublesCount = 0;
       moveForward(state, p, dice[0] + dice[1]);
       state.utilityDice = dice[0] + dice[1];
-      log(state, `Doubles! ${p.name} leaves Jail and moves. No extra roll.`);
+      state.rollNote = "Doubles! You're out";
+    log(state, `Doubles! ${p.name} leaves Jail and moves. No extra roll.`);
       resolveSpace(state, p, p.position, dice[0] + dice[1]);
       return state;
     }
@@ -1022,13 +1067,15 @@ export function apply(prev, action) {
       state.extraRoll = false;
       moveForward(state, p, dice[0] + dice[1]);
       state.utilityDice = dice[0] + dice[1];
+      state.rollNote = "No doubles — pay $50 and move";
       log(state, `${p.name} did not roll doubles on the third try, paid $${RULES.jailFine}, and moved.`);
       resolveSpace(state, p, p.position, dice[0] + dice[1]);
       return state;
     }
+    state.rollNote = `No doubles — try ${p.jailTurns} of ${RULES.maxJailTurns}`;
     log(state, `No doubles. ${p.name} stays in Jail. Turn ${p.jailTurns} of ${RULES.maxJailTurns}.`);
     state.extraRoll = false;
-    endTurnOrExtra(state);
+    state.phase = "manage";
     return state;
   }
 
@@ -1038,9 +1085,12 @@ export function apply(prev, action) {
     state.dice = dice;
     const total = dice[0] + dice[1];
     const dest = state.pending.spaceIndex;
+    const tenTimes = state.pending.tenTimes !== false;
     const p = current(state);
     const owner = playerById(state, state.props[dest].owner);
-    const rent = total * RULES.utilityChanceMultiplier;
+    const rent = tenTimes
+      ? total * RULES.utilityChanceMultiplier
+      : rentFor(state, dest, total, {});
     log(state, `Utility dice ${dice[0]} + ${dice[1]}. Pay $${rent}.`);
     state.pending = null;
     state.phase = "manage";
@@ -1130,6 +1180,15 @@ export function apply(prev, action) {
     }
     if (state.debt) throw new Error("Finish raising money before building.");
     doBuild(state, action.playerId, action.spaceIndex);
+    return state;
+  }
+
+  if (type === "buildHotel") {
+    if (!canManage(state, action.playerId) && !(state.debt && state.debt.debtorId === action.playerId)) {
+      throw new Error("You cannot build right now.");
+    }
+    if (state.debt) throw new Error("Finish raising money before building.");
+    doBuildHotel(state, action.playerId, action.spaceIndex);
     return state;
   }
 
@@ -1239,6 +1298,7 @@ export function apply(prev, action) {
       want: normalizeSide(action.want),
       confirmFrom: false,
       confirmTo: false,
+      liftNow: (action.liftNow || []).slice(),
       resumePhase: state.phase,
     };
     state.phase = "trade";
@@ -1302,8 +1362,13 @@ function executeTrade(state) {
   to.cash += t.give.cash;
   to.cash -= t.want.cash;
   from.cash += t.want.cash;
-  for (const i of t.give.properties) transferProperty(state, i, to.id, { chargeInterest: true });
-  for (const i of t.want.properties) transferProperty(state, i, from.id, { chargeInterest: true });
+  const liftNow = new Set(t.liftNow || []);
+  for (const i of t.give.properties) transferProperty(state, i, to.id, { chargeInterest: !liftNow.has(i) });
+  for (const i of t.want.properties) transferProperty(state, i, from.id, { chargeInterest: !liftNow.has(i) });
+  for (const i of liftNow) {
+    const ownerId = state.props[i].owner;
+    if (state.props[i].mortgaged) doUnmortgage(state, ownerId, i);
+  }
   for (const c of t.give.cards) {
     from.jailCards = from.jailCards.filter((id) => id !== c);
     to.jailCards.push(c);
@@ -1321,13 +1386,85 @@ function executeTrade(state) {
 
 export function serialize(state) {
   const copy = clone(state);
+  copy.schemaVersion = SCHEMA_VERSION;
+  copy.saveVersion = copy.saveVersion ?? SAVE_VERSION;
   return JSON.stringify(copy);
 }
 
-export function deserialize(raw) {
-  const state = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!state || state.saveVersion !== SAVE_VERSION) throw new Error("Save version mismatch.");
+function fill(target, key, value) {
+  if (target[key] === undefined) target[key] = value;
+}
+
+export function migrate(raw) {
+  const state = typeof raw === "string" ? JSON.parse(raw) : clone(raw);
+  if (!state || typeof state !== "object" || Array.isArray(state)) {
+    throw new Error("Save is not readable.");
+  }
+  if (!Array.isArray(state.players) || state.players.length < 2) {
+    throw new Error("Save is missing players.");
+  }
+  fill(state, "saveVersion", SAVE_VERSION);
+  fill(state, "schemaVersion", 1);
+  if (!state.settings || typeof state.settings !== "object") state.settings = {};
+  fill(state.settings, "freeParkingPot", false);
+  state.players.forEach((player, i) => {
+    if (!player || typeof player !== "object") throw new Error("Save has a damaged player.");
+    fill(player, "id", i);
+    fill(player, "name", `Player ${i + 1}`);
+    fill(player, "token", "scottie");
+    fill(player, "color", "#c0392b");
+    fill(player, "cash", RULES.startCash);
+    fill(player, "position", 0);
+    fill(player, "inJail", false);
+    fill(player, "jailTurns", 0);
+    fill(player, "bankrupt", false);
+    fill(player, "jailCards", []);
+  });
+  fill(state, "currentIndex", 0);
+  fill(state, "phase", "roll");
+  if (!state.props || typeof state.props !== "object") state.props = {};
+  for (const i of PROPERTY_INDEXES) {
+    if (!state.props[i] || typeof state.props[i] !== "object") {
+      state.props[i] = { owner: null, houses: 0, mortgaged: false };
+    } else {
+      fill(state.props[i], "owner", null);
+      fill(state.props[i], "houses", 0);
+      fill(state.props[i], "mortgaged", false);
+    }
+  }
+  fill(state, "housesLeft", RULES.housesInBank);
+  fill(state, "hotelsLeft", RULES.hotelsInBank);
+  fill(state, "chance", CHANCE_CARDS.map((c) => c.id));
+  fill(state, "chest", CHEST_CARDS.map((c) => c.id));
+  fill(state, "bankCash", 0);
+  fill(state, "pot", 0);
+  fill(state, "dice", null);
+  fill(state, "doublesCount", 0);
+  fill(state, "extraRoll", false);
+  fill(state, "pending", null);
+  fill(state, "debt", null);
+  fill(state, "auction", null);
+  fill(state, "trade", null);
+  fill(state, "winnerId", null);
+  fill(state, "log", []);
+  fill(state, "message", "");
+  fill(state, "rngState", 1);
+  fill(state, "forcedDice", []);
+  fill(state, "utilityDice", null);
+  fill(state, "rentMultiplier", 1);
+  fill(state, "forceUtilityTen", false);
+  fill(state, "collectQueue", null);
+  fill(state, "collectEach", null);
+  fill(state, "bankAuctionQueue", null);
+  fill(state, "startCashIssued", RULES.startCash * state.players.length);
+  fill(state, "turnLogStart", 0);
+  fill(state, "rollNote", "");
+  state.schemaVersion = SCHEMA_VERSION;
   return state;
+}
+
+export function deserialize(raw) {
+  return migrate(raw);
 }
 
 export function publicView(state) {

@@ -35,10 +35,17 @@ const promptEl = document.getElementById("prompt");
 const actionsEl = document.getElementById("actions");
 const overlayEl = document.getElementById("overlay");
 const rulesFlag = document.getElementById("rules-flag");
+const toastEl = document.getElementById("toast");
+const landLabelEl = document.getElementById("land-label");
 
 let state = null;
 let setup = freshSetup();
 let tradeDraft = null;
+let moveAnim = null;
+let landing = null;
+let turnNotices = [];
+let toastTimer = 0;
+let cashFlash = {};
 
 function freshSetup() {
   return {
@@ -75,8 +82,11 @@ function load() {
 
 function dispatch(action) {
   try {
+    const before = state;
     state = apply(state, action);
     save();
+    noteMoney(before, state);
+    beginMove(before, state);
     render();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
@@ -147,6 +157,162 @@ function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
+function displayPosition(player) {
+  if (moveAnim && moveAnim.playerId === player.id) return moveAnim.shown;
+  return player.position;
+}
+
+function pathBetween(from, to, backward) {
+  const path = [];
+  let cur = from;
+  if (from === to) return path;
+  if (backward) {
+    while (cur !== to) {
+      cur = (cur + 39) % 40;
+      path.push(cur);
+    }
+  } else {
+    while (cur !== to) {
+      cur = (cur + 1) % 40;
+      path.push(cur);
+    }
+  }
+  return path;
+}
+
+function beginMove(before, after) {
+  if (!before || !after) return;
+  const mover = after.players.find((p) => {
+    const prev = before.players.find((b) => b.id === p.id);
+    return prev && prev.position !== p.position;
+  });
+  if (!mover) {
+    if (landing && after.players[after.currentIndex]?.id !== landing.playerId) landing = null;
+    return;
+  }
+  const prev = before.players.find((b) => b.id === mover.id);
+  const jailJump = mover.inJail && mover.position === RULES.jailIndex && !prev.inJail;
+  const backward = !jailJump && mover.position !== prev.position && ((prev.position - mover.position + 40) % 40) <= 3
+    && ((mover.position - prev.position + 40) % 40) > 3;
+  const steps = jailJump ? [mover.position] : pathBetween(prev.position, mover.position, backward);
+  landing = {
+    playerId: mover.id,
+    space: mover.position,
+    color: mover.color,
+    name: mover.name,
+    spaceName: SPACES[mover.position].name,
+  };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || steps.length === 0) {
+    moveAnim = null;
+    return;
+  }
+  moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
+  const tick = () => {
+    if (!moveAnim) return;
+    moveAnim.shown = moveAnim.steps[moveAnim.index];
+    moveAnim.index += 1;
+    renderBoard();
+    fitBoard();
+    if (moveAnim.index >= moveAnim.steps.length) {
+      moveAnim = null;
+      render();
+      return;
+    }
+    moveAnim.timer = window.setTimeout(tick, 150);
+  };
+  moveAnim.timer = window.setTimeout(tick, 150);
+}
+
+function skipMove() {
+  if (!moveAnim) return;
+  window.clearTimeout(moveAnim.timer);
+  moveAnim = null;
+  render();
+}
+
+function paintLandingLabel() {
+  if (!landLabelEl) return;
+  if (!landing || moveAnim) {
+    landLabelEl.hidden = true;
+    return;
+  }
+  landLabelEl.hidden = false;
+  landLabelEl.textContent = `${landing.name} landed on ${landing.spaceName}`;
+}
+
+function noticesFromLog(lines) {
+  const out = [];
+  for (const line of lines) {
+    let m = line.match(/^(.+) passed GO and collected \$(\d+)\.$/);
+    if (m) { out.push(`+$${m[2]} Passed GO`); continue; }
+    m = line.match(/^(.+) landed on GO and collected \$(\d+)\.$/);
+    if (m) { out.push(`Landed on GO`); out.push(`+$${m[2]} Landed on GO`); continue; }
+    m = line.match(/^(.+) paid (.+) \$(\d+) rent for (.+)\.$/);
+    if (m) {
+      out.push(`Paid $${m[3]} rent to ${m[2]} for ${m[4]}`);
+      out.push(`${m[2]} collected $${m[3]} rent`);
+      continue;
+    }
+    m = line.match(/^(.+) paid \$(\d+) (Income Tax|Luxury Tax) to the Bank\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} ${m[3]}`); continue; }
+    m = line.match(/^(.+) collected \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} collected $${m[2]}`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) to the Bank\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} to the Bank`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) to each other player\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} to each other player`); continue; }
+    m = line.match(/^(.+) bought (.+) for \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) and is out of Jail/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
+    m = line.match(/^(.+) did not roll doubles on the third try, paid \$(\d+)/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
+    m = line.match(/^(.+) landed on Free Parking and collected the \$(\d+) pot\.$/);
+    if (m) { out.push(`${m[1]} collected $${m[2]} Free Parking pot`); continue; }
+    m = line.match(/^(.+) won (.+) for \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
+  }
+  return out;
+}
+
+function showToast(text) {
+  if (!toastEl || !text) return;
+  toastEl.hidden = false;
+  toastEl.textContent = text;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 3000);
+}
+
+function newLogLines(before, after) {
+  if (after.log.length > before.log.length) return after.log.slice(before.log.length);
+  const prevLast = before.log[before.log.length - 1];
+  const idx = prevLast ? after.log.lastIndexOf(prevLast) : -1;
+  return idx >= 0 ? after.log.slice(idx + 1) : [];
+}
+
+function noteMoney(before, after) {
+  if (!before || !after) return;
+  if (after.currentIndex !== before.currentIndex) turnNotices = [];
+  const fresh = noticesFromLog(newLogLines(before, after));
+  if (fresh.length) {
+    turnNotices = turnNotices.concat(fresh);
+    showToast(fresh[fresh.length - 1]);
+  }
+  cashFlash = {};
+  for (const p of after.players) {
+    const prev = before.players.find((b) => b.id === p.id);
+    if (!prev || prev.cash === p.cash) continue;
+    cashFlash[p.id] = p.cash > prev.cash ? "flash-up" : "flash-down";
+  }
+  if (Object.keys(cashFlash).length) {
+    window.setTimeout(() => {
+      cashFlash = {};
+      if (state) renderPlayers();
+    }, 700);
+  }
+}
+
 function syncAppHeight() {
   const vv = window.visualViewport;
   const height = Math.round(vv && vv.height ? vv.height : window.innerHeight);
@@ -155,10 +321,18 @@ function syncAppHeight() {
 
 function fitBoard() {
   if (!state || gameEl.hidden) return;
-  const slot = boardEl.parentElement;
-  const size = Math.max(0, Math.floor(Math.min(slot.clientWidth, slot.clientHeight)));
+  const stage = boardEl.parentElement.parentElement;
+  const styles = getComputedStyle(stage);
+  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const gap = parseFloat(styles.columnGap || styles.gap) || 0;
+  const availH = stage.clientHeight - padY;
+  const availW = stage.clientWidth - padX - gap - 260;
+  const size = Math.max(0, Math.floor(Math.min(availH, availW)));
   boardEl.style.width = `${size}px`;
   boardEl.style.height = `${size}px`;
+  const font = Math.max(11, Math.min(16, Math.round(size / 52)));
+  boardEl.style.setProperty("--space-font", `${font}px`);
 }
 
 function renderBoard() {
@@ -169,13 +343,13 @@ function renderBoard() {
     const prop = state.props[i];
     const owner = ownerOf(i);
     const group = sp.group ? GROUPS[sp.group] : null;
-    const here = state.players.filter((p) => !p.bankrupt && p.position === i);
+    const here = state.players.filter((p) => !p.bankrupt && displayPosition(p) === i);
     const houses = prop?.houses || 0;
     let marks = "";
     if (houses === 5) marks = `<span class="hotel"></span>`;
     else marks = Array.from({ length: houses }, () => `<span class="house"></span>`).join("");
     cells.push(`
-      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row}">
+      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         <span class="nm">${sp.shortName}</span>
         ${sp.price ? `<span class="pr">${money(sp.price)}</span>` : ""}
@@ -226,8 +400,12 @@ function diceHtml() {
   const a = state.dice ? state.dice[0] : 1;
   const b = state.dice ? state.dice[1] : 1;
   const idle = state.dice ? "" : " idle";
+  const total = state.dice ? a + b : "";
   return `<div class="dice-stage${idle}" id="dice-stage">
-    <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
+    <div class="dice-row">
+      <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
+      <div class="dice-total" id="dice-total">${total}</div>
+    </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Waiting for a roll"}</p>
   </div>`;
 }
@@ -263,7 +441,7 @@ function renderPlayers() {
     <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
       <span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>
       <span>${escapeAttr(p.name)}${p.bankrupt ? " · out" : ""}${p.inJail ? " · Jail" : ""}</span>
-      <span class="cash">${p.bankrupt ? "—" : money(p.cash)}</span>
+      <span class="cash ${cashFlash[p.id] || ""}">${p.bankrupt ? "—" : money(p.cash)}</span>
       <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
     </button>
   `).join("");
@@ -274,11 +452,8 @@ function current() {
 }
 
 function paymentLogHtml() {
-  if (state.phase !== "manage") return "";
-  const start = state.turnLogStart || 0;
-  const lines = state.log.slice(start).filter((line) => /paid|collected|pot/i.test(line));
-  if (!lines.length) return "";
-  return `<ul class="pay-log">${lines.map((line) => `<li>${escapeAttr(line)}</li>`).join("")}</ul>`;
+  if (!turnNotices.length) return "";
+  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${escapeAttr(line)}</li>`).join("")}</ul>`;
 }
 
 function tradeSideText(playerId, side) {
@@ -407,7 +582,9 @@ function render() {
   rulesFlag.textContent = state.settings.freeParkingPot
     ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot."
     : "Official rules: Free Parking does nothing.";
-  if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
+  if (moveAnim) {
+    overlayEl.hidden = true;
+  } else if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
   else if (state.phase === "buy" && state.pending?.spaceIndex != null) showBuyDeed(state.pending.spaceIndex);
   else if (overlayEl.dataset.buy) {
     overlayEl.hidden = true;
@@ -415,6 +592,7 @@ function render() {
     delete overlayEl.dataset.buy;
   }
   if (state.phase === "gameover") showWinner();
+  paintLandingLabel();
   fitBoard();
 }
 
@@ -653,6 +831,10 @@ setupEl.addEventListener("input", (e) => {
 });
 
 boardEl.addEventListener("click", (e) => {
+  if (moveAnim) {
+    skipMove();
+    return;
+  }
   const space = e.target.closest("[data-space]");
   if (!space || !state) return;
   showDeed(Number(space.dataset.space));
@@ -779,21 +961,26 @@ function onAction(e) {
 function askNewGame() {
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky">
+    <div class="sheet sheet-sticky" data-new-game="1">
       <div class="sheet-body">
         <h2>Start a new game?</h2>
-        <p>This clears the saved game on this iPad.</p>
+        <p>Start a new game? The current game will be lost.</p>
       </div>
       <div class="sheet-foot">
-        <button type="button" class="danger" id="confirm-new">Yes, new game</button>
-        <button type="button" data-close="1">Keep playing</button>
+        <button type="button" class="primary" id="cancel-new" data-close="1">Cancel</button>
+        <button type="button" class="danger" id="confirm-new">Start new game</button>
       </div>
     </div>
   `;
+  overlayEl.querySelector("#cancel-new").focus();
   overlayEl.querySelector("#confirm-new").onclick = () => {
     localStorage.removeItem(SAVE_KEY);
     state = null;
+    landing = null;
+    turnNotices = [];
+    moveAnim = null;
     overlayEl.hidden = true;
+    overlayEl.innerHTML = "";
     render();
   };
 }
@@ -808,6 +995,12 @@ window.__landlord = {
   forceDice(pair) {
     if (!state) return;
     state.forcedDice = [pair];
+  },
+  skipMove,
+  isMoving: () => !!moveAnim,
+  notices: () => turnNotices.slice(),
+  redraw() {
+    if (state) render();
   },
 };
 

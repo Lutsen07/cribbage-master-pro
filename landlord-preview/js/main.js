@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish8";
+} from "./data.js?v=polish9b";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish8";
-import { tokenSvg } from "./tokens.js?v=polish8";
-import { landingMessage } from "./landing.js?v=polish8";
-import { boardTileLabel } from "./board-label.js?v=polish8";
-import { noticesFromLog } from "./notices.js?v=polish8";
-import { die3d } from "./dice3d.js?v=polish8";
-import { pieceHtml } from "./pieces.js?v=polish8";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish8";
-import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish8";
-import { castSvg } from "./cast.js?v=polish8";
+} from "./engine.js?v=polish9b";
+import { tokenSvg } from "./tokens.js?v=polish9b";
+import { landingMessage } from "./landing.js?v=polish9b";
+import { boardTileLabel } from "./board-label.js?v=polish9b";
+import { noticesFromLog } from "./notices.js?v=polish9b";
+import { die3d, DIE_SHOW } from "./dice3d.js?v=polish9b";
+import { pieceHtml } from "./pieces.js?v=polish9b";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9b";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx } from "./fx.js?v=polish9b";
+import { castSvg } from "./cast.js?v=polish9b";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -51,11 +51,46 @@ let state = null;
 let setup = freshSetup();
 let tradeDraft = null;
 let moveAnim = null;
+let cardHold = false;
+let tumbleUntil = 0;
+let tumbleTimer = 0;
+let pendingMove = null;
+let pendingFrom = null;
+let pendingMoverId = null;
 let landing = null;
 let turnNotices = [];
 let toastTimer = 0;
 let cashFlash = {};
+let cashHold = {};
+let cashHoldTimer = 0;
 let pendingFx = null;
+
+function shownCash(player) {
+  if (!player || player.bankrupt) return "—";
+  if (cashHold[player.id] != null) return money(cashHold[player.id]);
+  return money(player.cash);
+}
+
+function holdLandingCash(before, after, kind) {
+  cashHold = {};
+  window.clearTimeout(cashHoldTimer);
+  if (!before || !after || prefs.fewer) return;
+  if (kind !== "rent" && kind !== "go" && kind !== "tax") return;
+  for (const p of after.players) {
+    const prev = before.players.find((b) => b.id === p.id);
+    if (prev && prev.cash !== p.cash) cashHold[p.id] = prev.cash;
+  }
+  if (!Object.keys(cashHold).length) return;
+  cashHoldTimer = window.setTimeout(() => {
+    cashHold = {};
+    if (state) render();
+  }, 3200);
+}
+
+window.__landlordCashTick = (playerId, value, done) => {
+  if (done) delete cashHold[playerId];
+  else cashHold[playerId] = value;
+};
 let prefs = loadPrefs();
 document.body.classList.toggle("fewer-motion", !!prefs.fewer);
 
@@ -96,9 +131,12 @@ function dispatch(action) {
   try {
     const before = state;
     state = apply(state, action);
+    cancelShorts();
     save();
     noteMoney(before, state);
     pendingFx = describeFx(before, state);
+    holdLandingCash(before, state, pendingFx?.kind);
+    if (pendingFx && (pendingFx.kind === "chance" || pendingFx.kind === "chest") && !prefs.fewer) cardHold = true;
     beginMove(before, state);
     if (action.type === "buy" && landing && before.pending?.spaceIndex != null) {
       const sp = SPACES[before.pending.spaceIndex];
@@ -107,7 +145,7 @@ function dispatch(action) {
       landing.spaceName = sp.name;
     }
     render();
-    if (!moveAnim) flushFx();
+    if (!moveAnim && !tumbleTimer && !pendingMove) flushFx();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
   }
@@ -193,6 +231,7 @@ function escapeAttr(s) {
 
 function displayPosition(player) {
   if (moveAnim && moveAnim.playerId === player.id) return moveAnim.shown;
+  if ((pendingMove || tumbleTimer) && pendingMoverId === player.id && pendingFrom != null) return pendingFrom;
   return player.position;
 }
 
@@ -243,28 +282,118 @@ function beginMove(before, after) {
     moveAnim = null;
     return;
   }
-  moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
-  const hopMs = prefs.fewer ? 70 : 150;
-  const tick = () => {
-    if (!moveAnim) return;
-    moveAnim.shown = moveAnim.steps[moveAnim.index];
-    moveAnim.index += 1;
-    playSound("hop");
-    renderBoard();
-    fitBoard();
-    if (moveAnim.index >= moveAnim.steps.length) {
-      moveAnim = null;
-      render();
-      flushFx();
-      return;
-    }
+  const startMove = () => {
+    pendingFrom = null;
+    pendingMoverId = null;
+    moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
+    const hopMs = prefs.fewer ? 70 : 440;
+    const tick = () => {
+      if (!moveAnim) return;
+      const from = moveAnim.shown;
+      moveAnim.shown = moveAnim.steps[moveAnim.index];
+      moveAnim.index += 1;
+      playSound("hop");
+      renderBoard();
+      fitBoard();
+      hopPiece(mover.id, from, moveAnim.shown);
+      if (moveAnim.index >= moveAnim.steps.length) {
+        moveAnim.timer = window.setTimeout(() => {
+          if (!moveAnim) return;
+          moveAnim = null;
+          render();
+          flushFx();
+        }, hopMs);
+        return;
+      }
+      moveAnim.timer = window.setTimeout(tick, hopMs);
+    };
     moveAnim.timer = window.setTimeout(tick, hopMs);
   };
-  moveAnim.timer = window.setTimeout(tick, hopMs);
+  const rolled = !!(after.dice && (!before.dice || before.dice.join() !== after.dice.join() || before.log.length !== after.log.length));
+  if (rolled && !reduce) {
+    pendingFrom = prev.position;
+    pendingMoverId = mover.id;
+    pendingMove = startMove;
+    window.clearTimeout(tumbleTimer);
+    tumbleTimer = window.setTimeout(() => {
+      tumbleTimer = 0;
+      const go = pendingMove;
+      pendingMove = null;
+      if (go) go();
+    }, 900);
+    return;
+  }
+  startMove();
+}
+
+function hopPiece(playerId, fromIndex, toIndex) {
+  const piece = document.querySelector(`[data-piece="${playerId}"]`);
+  const fromEl = document.querySelector(`[data-space="${fromIndex}"]`);
+  const toEl = document.querySelector(`[data-space="${toIndex}"]`);
+  const host = document.getElementById("fx-layer");
+  if (!piece || !fromEl || !toEl || !host || prefs.fewer) return;
+  piece.classList.add("hopping");
+  piece.style.opacity = "0";
+  const from = fromEl.getBoundingClientRect();
+  const to = toEl.getBoundingClientRect();
+  const start = { x: from.left + from.width / 2, y: from.top + from.height * 0.62 };
+  const end = { x: to.left + to.width / 2, y: to.top + to.height * 0.62 };
+  const size = Math.max(64, Math.min(92, piece.getBoundingClientRect().width * 1.7 || 72));
+  const ghost = document.createElement("div");
+  ghost.className = "fx-hop";
+  ghost.style.setProperty("--pc", piece.style.getPropertyValue("--pc") || "#c0392b");
+  ghost.innerHTML = piece.innerHTML;
+  ghost.style.width = `${size}px`;
+  ghost.style.height = `${size}px`;
+  host.appendChild(ghost);
+  const shade = document.createElement("i");
+  shade.className = "fx-hop-shadow";
+  host.appendChild(shade);
+  const midX = (start.x + end.x) / 2;
+  const midY = Math.min(start.y, end.y) - 148;
+  const ease = "cubic-bezier(.2,.9,.2,1)";
+  const dur = 420;
+  ghost.animate([
+    { transform: `translate(${start.x}px, ${start.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+    { transform: `translate(${midX}px, ${midY}px) translate(-50%, -50%) scale(1.28, 0.78) rotate(-12deg)`, offset: 0.48 },
+    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1.1, 0.88) rotate(0deg)`, offset: 0.86 },
+    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+  ], { duration: dur, easing: ease, fill: "forwards" });
+  shade.animate([
+    { transform: `translate(${start.x}px, ${start.y + 22}px) translate(-50%, -50%) scale(1)`, opacity: 0.62 },
+    { transform: `translate(${midX}px, ${Math.min(start.y, end.y) + 18}px) translate(-50%, -50%) scale(0.22)`, opacity: 0.1, offset: 0.48 },
+    { transform: `translate(${end.x}px, ${end.y + 22}px) translate(-50%, -50%) scale(1.12)`, opacity: 0.55 },
+  ], { duration: dur, easing: ease, fill: "forwards" });
+  window.setTimeout(() => {
+    ghost.remove();
+    shade.remove();
+    const live = document.querySelector(`[data-piece="${playerId}"]`);
+    if (live) {
+      live.style.opacity = "";
+      live.classList.remove("hopping");
+    }
+  }, dur + 12);
 }
 
 function skipMove() {
-  if (!moveAnim) return;
+  if (tumbleTimer) {
+    window.clearTimeout(tumbleTimer);
+    tumbleTimer = 0;
+    pendingMove = null;
+    pendingFrom = null;
+    pendingMoverId = null;
+    tumbleUntil = 0;
+  }
+  document.querySelectorAll(".fx-hop, .fx-hop-shadow").forEach((node) => node.remove());
+  document.querySelectorAll(".piece.hopping").forEach((piece) => {
+    piece.style.opacity = "";
+    piece.classList.remove("hopping");
+  });
+  if (!moveAnim) {
+    render();
+    flushFx();
+    return;
+  }
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
   render();
@@ -273,7 +402,7 @@ function skipMove() {
 
 function paintLandingLabel() {
   if (!landLabelEl) return;
-  if (!landing || moveAnim) {
+  if (!landing || moveAnim || pendingMove || tumbleTimer || cardHold || cardFlipPending()) {
     landLabelEl.hidden = true;
     return;
   }
@@ -691,6 +820,11 @@ function renderBoard() {
 function renderDice() {
   const mount = document.getElementById("dice-mount");
   if (!mount) return;
+  if (performance.now() < tumbleUntil && mount.querySelector("#dice-stage")) {
+    const readout = document.getElementById("dice-readout");
+    if (readout) readout.textContent = state.dice ? rollCaption() : "Tap the dice to roll";
+    return;
+  }
   mount.innerHTML = diceHtml();
   maybeAnimateDice();
 }
@@ -723,10 +857,10 @@ function diceHtml() {
   const idle = state.dice ? "" : " idle";
   const total = state.dice ? a + b : "";
   return `<div class="dice-stage${idle}" id="dice-stage">
-    <button type="button" class="dice-tray" id="dice-roll" aria-label="Roll the dice">
+    <div class="dice-tray" id="dice-roll" role="button" tabindex="0" aria-label="Roll the dice">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
-    </button>
+    </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
     <p class="plaza-wordmark">LANDLORD</p>
   </div>`;
@@ -738,7 +872,8 @@ function maybeAnimateDice() {
     lastDiceKey = "";
     return;
   }
-  const key = `${state.dice[0]}-${state.dice[1]}-${state.log.length}-${state.players[state.currentIndex].position}`;
+  const rolls = state.log.filter((line) => / rolled /.test(line)).length;
+  const key = `${state.dice[0]}-${state.dice[1]}-${rolls}`;
   if (key === lastDiceKey) return;
   lastDiceKey = key;
   const stage = document.getElementById("dice-stage");
@@ -746,12 +881,29 @@ function maybeAnimateDice() {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce) return;
   stage.classList.add("tumbling");
+  stage.querySelectorAll(".die").forEach((die) => die.classList.add("rolling"));
+  tumbleUntil = performance.now() + 900;
   document.body.classList.add("motion-busy");
   playSound("roll");
+  stage.querySelectorAll(".die").forEach((die, i) => {
+    const value = Number(die.dataset.value || 1);
+    const cube = die.querySelector(".cube");
+    const rest = DIE_SHOW[value] || DIE_SHOW[1];
+    cube?.animate([
+      { transform: "rotateX(-28deg) rotateY(36deg) rotateZ(-8deg)" },
+      { transform: `rotateX(${200 + i * 36}deg) rotateY(${150 + i * 48}deg) rotateZ(${10 - i * 6}deg)` },
+      { transform: `rotateX(${410 + i * 28}deg) rotateY(${330 + i * 36}deg) rotateZ(${-8 + i * 4}deg)` },
+      { transform: `rotateX(${620 + i * 18}deg) rotateY(${510 + i * 24}deg) rotateZ(4deg)` },
+      { transform: rest },
+    ], { duration: 840, easing: "cubic-bezier(.35,.15,.25,1)", fill: "forwards" });
+  });
   window.setTimeout(() => {
     stage.classList.remove("tumbling");
+    stage.querySelectorAll(".die").forEach((die) => die.classList.remove("rolling"));
+    tumbleUntil = 0;
     if (!moveAnim) document.body.classList.remove("motion-busy");
-  }, 720);
+    if (state && !moveAnim && !pendingMove) render();
+  }, 900);
 }
 
 function focusPlayer() {
@@ -785,7 +937,7 @@ function renderPlayers() {
     <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
       <span class="chip-piece" style="background:${p.color}">${tokenSvg(p.token)}</span>
       <span class="chip-name">${escapeAttr(p.name)}</span>
-      <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${p.bankrupt ? "—" : money(p.cash)}${cashFlash[p.id] ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
+      <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${shownCash(p)}${cashFlash[p.id] && cashHold[p.id] == null ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
       <span class="chip-meta">
         <span class="swatches">${ownedSwatches(p.id)}</span>
         ${p.inJail ? `<span class="badge jail-badge">Jail</span>` : ""}
@@ -837,6 +989,7 @@ function confirmButton(playerId, confirmed) {
 }
 
 function promptText() {
+  if (moveAnim || tumbleTimer || pendingMove || performance.now() < tumbleUntil || cardHold || cardFlipPending()) return "Moving.";
   if (state.phase === "gameover") return `${state.players.find((p) => p.id === state.winnerId)?.name || "Someone"} wins.`;
   const p = current();
   if (state.phase === "debt") {
@@ -880,6 +1033,13 @@ function btnIcon(name) {
 function renderActions() {
   const bits = [];
   const p = current();
+  const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil;
+  if (motionBusy) {
+    bits.push(`<p>Moving.</p>`);
+    actionsEl.classList.remove("auction-live");
+    actionsEl.innerHTML = bits.join("");
+    return;
+  }
   if (state.phase === "roll") {
     bits.push(`<button type="button" class="primary icon-roll" data-act="roll">${btnIcon("dice")}Roll</button>`);
   }
@@ -893,14 +1053,15 @@ function renderActions() {
     else bits.push(`<button type="button" data-act="raiseBuy">Raise cash to buy</button>`);
     bits.push(`<button type="button" data-act="declineBuy">Auction</button>`);
   }
-  if (state.phase === "card") {
-    const card = cardById(state.pending.cardId);
-    bits.push(`<p>${escapeAttr(card.text)}</p>`);
-    bits.push(`<button type="button" class="primary" data-act="ackCard">Continue</button>`);
+  if (state.phase === "card" && (cardHold || cardFlipPending())) {
+    bits.push(`<p>Drawing a card.</p>`);
+  } else if (state.phase === "card") {
+    bits.push(`<p>Read the card, then continue.</p>`);
   }
   if (state.phase === "utilityRoll") {
     bits.push(`<button type="button" class="primary" data-act="utilityRoll">Throw dice</button>`);
   }
+  actionsEl.classList.toggle("auction-live", state.phase === "auction");
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
     const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
@@ -951,24 +1112,37 @@ function render() {
       <div class="who">${bannerWho}</div>
       <div>${state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
     </div>
-    <div class="cash">${money(p.cash)}</div>
+    <div class="cash">${shownCash(p)}</div>
   `;
   bannerEl.style.boxShadow = `inset 0 -6px 0 ${p.color}`;
   renderBoard();
   renderPlayers();
   promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
   renderActions();
-  document.body.classList.toggle("motion-busy", !!moveAnim || !!document.querySelector(".dice-stage.tumbling"));
-  if (moveAnim) {
+  const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || !!document.querySelector(".dice-stage.tumbling");
+  document.body.classList.toggle("motion-busy", motionBusy);
+  if (motionBusy) {
     overlayEl.hidden = true;
-  } else if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
-  else if (state.phase === "buy" && state.pending?.spaceIndex != null) showBuyDeed(state.pending.spaceIndex);
+  } else if (state.phase === "card" && state.pending?.cardId && !cardHold && !cardFlipPending()) {
+    hideShort();
+    showCard(state.pending.cardId);
+  } else if (state.phase === "buy" && state.pending?.spaceIndex != null) {
+    hideShort();
+    showBuyDeed(state.pending.spaceIndex);
+  }
   else if (overlayEl.dataset.buy) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
   }
-  if (state.phase === "gameover") showWinner();
+  if (state.phase === "gameover") {
+    document.body.classList.add("game-over");
+    hideShort(true);
+    if (!document.querySelector(".winner-token")) clearFx();
+    showWinner();
+  } else {
+    document.body.classList.remove("game-over");
+  }
   if (state.phase === "jail" && !moveAnim) {
     landLabelEl.hidden = false;
     landLabelEl.textContent = landingMessage(state);
@@ -1024,9 +1198,13 @@ function showCard(cardId) {
 function showWinner() {
   const w = state.players.find((p) => p.id === state.winnerId);
   overlayEl.hidden = false;
+  overlayEl.classList.add("victory-layer");
+  if (overlayEl.querySelector(".winner-token")) return;
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
+        <div class="trophy" aria-hidden="true">🏆</div>
+        <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
       </div>
@@ -1432,7 +1610,7 @@ window.__landlord = {
     state.forcedDice = [pair];
   },
   skipMove,
-  isMoving: () => !!moveAnim,
+  isMoving: () => !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || cardFlipPending(),
   notices: () => turnNotices.slice(),
   redraw() {
     if (state) render();
@@ -1494,6 +1672,11 @@ if (!PREVIEW && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
+window.addEventListener("landlord-card-revealed", () => {
+  cardHold = false;
+  if (state) render();
+});
+
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish8").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9b").then((mod) => mod.runShowcase());
 }

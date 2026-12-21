@@ -1,5 +1,5 @@
-import { SPACES, UTILITY_INDEXES } from "./data.js?v=live3-rent";
-import { rentFor } from "./engine.js?v=live3-rent";
+import { SPACES, UTILITY_INDEXES } from "./data.js?v=polish";
+import { rentFor } from "./engine.js?v=polish";
 
 function ownerOf(state, ownerId) {
   return state.players.find((p) => p.id === ownerId) || null;

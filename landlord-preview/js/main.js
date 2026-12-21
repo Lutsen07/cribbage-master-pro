@@ -6,7 +6,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=live3-rent";
+} from "./data.js?v=polish";
 import {
   createGame,
   apply,
@@ -18,11 +18,15 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=live3-rent";
-import { tokenSvg } from "./tokens.js?v=live3-rent";
-import { landingMessage } from "./landing.js?v=live3-rent";
-import { boardTileLabel } from "./board-label.js?v=live3-rent";
-import { noticesFromLog } from "./notices.js?v=live3-rent";
+} from "./engine.js?v=polish";
+import { tokenSvg } from "./tokens.js?v=polish";
+import { landingMessage } from "./landing.js?v=polish";
+import { boardTileLabel } from "./board-label.js?v=polish";
+import { noticesFromLog } from "./notices.js?v=polish";
+import { die3d } from "./dice3d.js?v=polish";
+import { pieceHtml } from "./pieces.js?v=polish";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish";
+import { describeFx, playFx, hideShort } from "./fx.js?v=polish";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -49,6 +53,8 @@ let landing = null;
 let turnNotices = [];
 let toastTimer = 0;
 let cashFlash = {};
+let pendingFx = null;
+let prefs = loadPrefs();
 
 function freshSetup() {
   return {
@@ -89,11 +95,19 @@ function dispatch(action) {
     state = apply(state, action);
     save();
     noteMoney(before, state);
+    pendingFx = describeFx(before, state);
     beginMove(before, state);
     render();
+    if (!moveAnim) flushFx();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
   }
+}
+
+function flushFx() {
+  const fx = pendingFx;
+  pendingFx = null;
+  if (fx) playFx(fx, prefs.fewer);
 }
 
 function money(n) {
@@ -205,26 +219,29 @@ function beginMove(before, after) {
     name: mover.name,
     spaceName: SPACES[mover.position].name,
   };
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce || steps.length === 0) {
     moveAnim = null;
     return;
   }
   moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
+  const hopMs = prefs.fewer ? 70 : 150;
   const tick = () => {
     if (!moveAnim) return;
     moveAnim.shown = moveAnim.steps[moveAnim.index];
     moveAnim.index += 1;
+    playSound("hop");
     renderBoard();
     fitBoard();
     if (moveAnim.index >= moveAnim.steps.length) {
       moveAnim = null;
       render();
+      flushFx();
       return;
     }
-    moveAnim.timer = window.setTimeout(tick, 150);
+    moveAnim.timer = window.setTimeout(tick, hopMs);
   };
-  moveAnim.timer = window.setTimeout(tick, 150);
+  moveAnim.timer = window.setTimeout(tick, hopMs);
 }
 
 function skipMove() {
@@ -232,6 +249,7 @@ function skipMove() {
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
   render();
+  flushFx();
 }
 
 function paintLandingLabel() {
@@ -292,19 +310,36 @@ function syncAppHeight() {
 
 function fitBoard() {
   if (!state || gameEl.hidden) return;
-  const stage = boardEl.parentElement.parentElement;
-  const styles = getComputedStyle(stage);
-  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-  const gap = parseFloat(styles.columnGap || styles.gap) || 0;
-  const availH = stage.clientHeight - padY;
-  const availW = stage.clientWidth - padX - gap - 260;
-  const size = Math.max(0, Math.floor(Math.min(availH, availW)));
+  const stage = document.getElementById("stage");
+  const size = Math.max(0, Math.floor(Math.min(stage.clientWidth, stage.clientHeight)));
   boardEl.style.width = `${size}px`;
   boardEl.style.height = `${size}px`;
-  const font = Math.max(16, Math.min(16, Math.round(size / 46)));
-  boardEl.style.setProperty("--space-font", `${font}px`);
+  boardEl.style.setProperty("--space-font", "16px");
+  const ui = document.getElementById("center-ui");
+  const inner = size * (9 / 11.7);
+  if (ui) {
+    ui.style.width = `${Math.floor(inner)}px`;
+    ui.style.height = `${Math.floor(inner)}px`;
+  }
+  fitSpaceText();
   fitRentLabels();
+}
+
+function spaceNameHtml(name) {
+  return name.split(/\s+/).filter(Boolean).map((word) => `<span class="nw">${escapeAttr(word)}</span>`).join(" ");
+}
+
+function fitSpaceText() {
+  for (const nm of boardEl.querySelectorAll(".nm")) {
+    nm.style.fontSize = "16px";
+    const words = [...nm.querySelectorAll(".nw")];
+    let size = 16;
+    let guard = 0;
+    while (guard++ < 24 && words.some((word) => word.getBoundingClientRect().width > nm.clientWidth + 0.5)) {
+      size -= 0.5;
+      nm.style.fontSize = `${size}px`;
+    }
+  }
 }
 
 function fitRentLabels() {
@@ -338,11 +373,11 @@ function renderBoard() {
     cells.push(`
       <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
-        <span class="nm">${sp.shortName}</span>
+        <span class="nm">${spaceNameHtml(sp.shortName)}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens" data-count="${here.length}">${here.map((p) => `<span class="tok" style="background:${p.color};border-color:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
+        <span class="tokens" data-count="${here.length}">${here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id))).join("")}</span>
         <span class="own" style="border-color:${owner ? owner.color : "transparent"}"></span>
       </button>
     `);
@@ -350,11 +385,16 @@ function renderBoard() {
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
       <h2>LANDLORD</h2>
-      ${diceHtml()}
-      <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : "Free Parking pays nothing"}</p>
-      <p>Bank houses ${state.housesLeft} · hotels ${state.hotelsLeft}</p>
+      <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : ""}</p>
     </div>
   `;
+  renderDice();
+}
+
+function renderDice() {
+  const mount = document.getElementById("dice-mount");
+  if (!mount) return;
+  mount.innerHTML = diceHtml();
   maybeAnimateDice();
 }
 
@@ -368,10 +408,7 @@ const PIP_MAP = {
 };
 
 function dieFace(value) {
-  const on = new Set(PIP_MAP[value] || []);
-  let cells = "";
-  for (let i = 0; i < 9; i++) cells += `<span class="pip ${on.has(i) ? "on" : ""}"></span>`;
-  return `<div class="die" data-value="${value}" aria-label="Die showing ${value}">${cells}</div>`;
+  return die3d(value);
 }
 
 function rollCaption() {
@@ -408,10 +445,11 @@ function maybeAnimateDice() {
   lastDiceKey = key;
   const stage = document.getElementById("dice-stage");
   if (!stage) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce) return;
   stage.classList.add("tumbling");
-  window.setTimeout(() => stage.classList.remove("tumbling"), 700);
+  playSound("roll");
+  window.setTimeout(() => stage.classList.remove("tumbling"), 720);
 }
 
 function focusPlayer() {
@@ -424,14 +462,17 @@ function focusPlayer() {
 
 function renderPlayers() {
   const focus = focusPlayer();
-  playersEl.innerHTML = state.players.map((p) => `
+  playersEl.innerHTML = state.players.map((p) => {
+    const owned = Object.values(state.props).filter((prop) => prop.owner === p.id).length;
+    return `
     <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
-      <span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>
-      <span>${escapeAttr(p.name)}${p.bankrupt ? " · out" : ""}${p.inJail ? " · Jail" : ""}</span>
+      <span class="chip-piece" style="background:${p.color}">${tokenSvg(p.token)}</span>
+      <span class="chip-name">${escapeAttr(p.name)}${p.inJail ? " · Jail" : ""}</span>
+      <span class="chip-meta">${owned} prop${owned === 1 ? "" : "s"}</span>
       <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${p.bankrupt ? "—" : money(p.cash)}${cashFlash[p.id] ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
       <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
-    </button>
-  `).join("");
+    </button>`;
+  }).join("");
 }
 
 function current() {
@@ -731,7 +772,7 @@ function showHoldings(playerId) {
   for (const g of groups) {
     const owned = (GROUP_MEMBERS[g] || []).filter((i) => state.props[i].owner === playerId);
     if (!owned.length) continue;
-    html += `<div class="hold-group"><h3>${GROUPS[g].name}</h3>`;
+    html += `<div class="hold-group"><h3><span class="swatch" style="background:${GROUPS[g].color}"></span>${GROUPS[g].name}</h3>`;
     for (const i of owned) {
       const prop = state.props[i];
       const b = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses} houses` : "No buildings";
@@ -992,6 +1033,31 @@ function askNewGame() {
 }
 
 document.getElementById("new-game").addEventListener("click", askNewGame);
+document.getElementById("settings")?.addEventListener("click", showSettings);
+document.getElementById("short-layer")?.addEventListener("click", hideShort);
+document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
+
+function showSettings() {
+  overlayEl.hidden = false;
+  overlayEl.innerHTML = `<div class="sheet" data-settings="1">
+    <h2>Settings</h2>
+    <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
+    <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
+    <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
+    <button type="button" class="primary" data-close="1">Done</button>
+  </div>`;
+}
+
+overlayEl.addEventListener("click", (e) => {
+  if (e.target.id === "mute-toggle") {
+    prefs = savePrefs({ ...prefs, mute: !prefs.mute });
+    e.target.textContent = prefs.mute ? "Muted" : "On";
+    unlockAudio();
+  } else if (e.target.id === "fewer-toggle") {
+    prefs = savePrefs({ ...prefs, fewer: !prefs.fewer });
+    e.target.textContent = prefs.fewer ? "On" : "Off";
+  }
+});
 
 window.__landlord = {
   getState: () => state,
@@ -1007,6 +1073,24 @@ window.__landlord = {
   notices: () => turnNotices.slice(),
   redraw() {
     if (state) render();
+  },
+  prefs: () => getPrefs(),
+  async measureFrames(ms = 1000) {
+    const samples = [];
+    let last = performance.now();
+    const end = last + ms;
+    await new Promise((resolve) => {
+      const step = (now) => {
+        samples.push(now - last);
+        last = now;
+        if (now < end) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    samples.sort((a, b) => a - b);
+    const mid = samples[Math.floor(samples.length / 2)] || 0;
+    return { frames: samples.length, medianMs: Math.round(mid * 10) / 10, p95Ms: Math.round((samples[Math.floor(samples.length * 0.95)] || 0) * 10) / 10 };
   },
 };
 

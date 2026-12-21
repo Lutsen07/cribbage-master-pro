@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish9w";
+} from "./data.js?v=polish9x";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish9w";
-import { tokenSvg } from "./tokens.js?v=polish9w";
-import { landingMessage } from "./landing.js?v=polish9w";
-import { boardTileLabel } from "./board-label.js?v=polish9w";
-import { noticesFromLog } from "./notices.js?v=polish9w";
-import { die3d } from "./dice3d.js?v=polish9w";
-import { pieceHtml } from "./pieces.js?v=polish9w";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9w";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9w";
-import { castSvg } from "./cast.js?v=polish9w";
+} from "./engine.js?v=polish9x";
+import { tokenSvg } from "./tokens.js?v=polish9x";
+import { landingMessage } from "./landing.js?v=polish9x";
+import { boardTileLabel } from "./board-label.js?v=polish9x";
+import { noticesFromLog } from "./notices.js?v=polish9x";
+import { die3d } from "./dice3d.js?v=polish9x";
+import { pieceHtml } from "./pieces.js?v=polish9x";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9x";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9x";
+import { castSvg } from "./cast.js?v=polish9x";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -316,7 +316,7 @@ function beginMove(before, after) {
       playSound("hop");
       renderBoard();
       fitBoard();
-      hopPiece(mover.id, from, moveAnim.shown);
+      try { hopPiece(mover.id, from, moveAnim.shown); } catch (err) { console.warn(err); }
       if (moveAnim.index >= moveAnim.steps.length) {
         moveAnim.timer = window.setTimeout(() => {
           if (!moveAnim) return;
@@ -355,37 +355,40 @@ function hopPiece(playerId, fromIndex, toIndex) {
   if (!piece || !fromEl || !toEl || !host || prefs.fewer) return;
   piece.classList.add("hopping");
   piece.style.opacity = "0";
-  const from = fromEl.getBoundingClientRect();
-  const to = toEl.getBoundingClientRect();
-  const start = { x: from.left + from.width / 2, y: from.top + from.height * 0.42 };
-  const end = { x: to.left + to.width / 2, y: to.top + to.height * 0.42 };
-  const size = Math.max(96, Math.min(128, (piece.getBoundingClientRect().width || 42) * 2.4));
+  const live = piece.getBoundingClientRect();
+  const origin = fromEl.getBoundingClientRect();
+  const dest = toEl.getBoundingClientRect();
+  const start = { x: origin.left + origin.width / 2, y: origin.top + origin.height * 0.46 };
+  const end = { x: dest.left + dest.width / 2, y: dest.top + dest.height * 0.46 };
+  const size = Math.max(54, Math.min(76, (live.width || origin.width || 42) * 1.42));
   const ghost = document.createElement("div");
   ghost.className = "fx-hop";
   ghost.style.setProperty("--pc", piece.style.getPropertyValue("--pc") || "#c0392b");
   ghost.innerHTML = piece.innerHTML;
+  ghost.querySelector(".piece-bob")?.classList.remove("hop");
   ghost.style.width = `${size}px`;
   ghost.style.height = `${size}px`;
   host.appendChild(ghost);
   const shade = document.createElement("i");
   shade.className = "fx-hop-shadow";
-  shade.style.width = `${Math.round(size * 0.7)}px`;
-  shade.style.height = `${Math.round(size * 0.2)}px`;
+  shade.style.width = `${Math.round(size * 0.62)}px`;
+  shade.style.height = `${Math.round(size * 0.16)}px`;
   host.appendChild(shade);
   const midX = (start.x + end.x) / 2;
-  const midY = Math.max(78, Math.min(start.y, end.y) - 176);
+  const lift = Math.min(118, Math.max(74, Math.hypot(end.x - start.x, end.y - start.y) * 0.88));
+  const midY = Math.max(size * 0.52 + 10, Math.min(start.y, end.y) - lift);
   const ease = "cubic-bezier(.2,.9,.2,1)";
-  const dur = 420;
+  const dur = 430;
   ghost.animate([
     { transform: `translate(${start.x}px, ${start.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
-    { transform: `translate(${midX}px, ${midY}px) translate(-50%, -50%) scale(1.28, 0.78) rotate(-12deg)`, offset: 0.48 },
-    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1.1, 0.88) rotate(0deg)`, offset: 0.86 },
+    { transform: `translate(${midX}px, ${midY}px) translate(-50%, -50%) scale(0.9, 1.18) rotate(-8deg)`, offset: 0.46 },
+    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1.16, 0.82) rotate(0deg)`, offset: 0.86 },
     { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
   ], { duration: dur, easing: ease, fill: "forwards" });
   shade.animate([
-    { transform: `translate(${start.x}px, ${start.y + 22}px) translate(-50%, -50%) scale(1)`, opacity: 0.62 },
-    { transform: `translate(${midX}px, ${Math.min(start.y, end.y) + 18}px) translate(-50%, -50%) scale(0.22)`, opacity: 0.1, offset: 0.48 },
-    { transform: `translate(${end.x}px, ${end.y + 22}px) translate(-50%, -50%) scale(1.12)`, opacity: 0.55 },
+    { transform: `translate(${start.x}px, ${start.y + size * 0.38}px) translate(-50%, -50%) scale(1)`, opacity: 0.5 },
+    { transform: `translate(${midX}px, ${Math.min(start.y, end.y) + size * 0.34}px) translate(-50%, -50%) scale(0.42)`, opacity: 0.16, offset: 0.46 },
+    { transform: `translate(${end.x}px, ${end.y + size * 0.38}px) translate(-50%, -50%) scale(1.08)`, opacity: 0.46 },
   ], { duration: dur, easing: ease, fill: "forwards" });
   window.setTimeout(() => {
     ghost.remove();
@@ -1731,5 +1734,5 @@ window.addEventListener("landlord-card-revealed", () => {
 });
 
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish9w").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9x").then((mod) => mod.runShowcase());
 }

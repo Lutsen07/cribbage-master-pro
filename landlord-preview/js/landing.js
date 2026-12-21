@@ -1,5 +1,5 @@
-import { SPACES, RULES, cardById } from "./data.js?v=polish9w";
-import { rentFor } from "./engine.js?v=polish9w";
+import { SPACES, RULES, cardById } from "./data.js?v=polish9x";
+import { rentFor } from "./engine.js?v=polish9x";
 
 function railroadCount(state, ownerId) {
   return SPACES.filter((sp) => sp.type === "railroad" && state.props[sp.index]?.owner === ownerId).length;

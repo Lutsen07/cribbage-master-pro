@@ -368,15 +368,11 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .piece.hopping .piece-shadow { background: rgba(0,0,0,0.55); height: 28%; }
 .fx-hop {
   position: fixed; z-index: 19; pointer-events: none;
-  border-radius: 50%;
-  filter: drop-shadow(0 10px 0 rgba(0,0,0,0.28)) drop-shadow(0 0 0 3px rgba(255,255,255,0.55));
+  filter: drop-shadow(0 5px 0 rgba(0,0,0,0.22));
 }
 .fx-hop .piece-bob, .fx-hop .piece-shadow, .fx-hop .piece-plinth, .fx-hop .piece-body { position: absolute; }
 .fx-hop .piece-bob { inset: 0; }
-.fx-hop .piece-shadow {
-  left: 8%; right: 8%; bottom: -4%; height: 22%;
-  background: rgba(0,0,0,0.38); border-radius: 50%;
-}
+.fx-hop .piece-shadow { display: none; }
 .fx-hop .piece-plinth {
   left: 18%; right: 18%; bottom: 10%; height: 16%; border-radius: 40%;
   background: radial-gradient(circle at 35% 30%, #fff, var(--pc, #c0392b) 45%, #111 100%);
@@ -385,9 +381,9 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .fx-hop .piece-body svg { width: 100%; height: 100%; }
 .fx-hop-shadow {
   position: fixed; z-index: 18; pointer-events: none;
-  width: 78px; height: 22px; border-radius: 50%;
-  background: rgba(0,0,0,0.58);
-  box-shadow: 0 0 12px rgba(0,0,0,0.35);
+  width: 42px; height: 12px; border-radius: 50%;
+  background: rgba(0,0,0,0.42);
+  box-shadow: 0 0 8px rgba(0,0,0,0.22);
 }
 .piece-shadow {
   position: absolute; left: 8%; right: 8%; bottom: -4%;

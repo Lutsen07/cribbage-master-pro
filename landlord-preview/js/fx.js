@@ -1,6 +1,6 @@
-import { playSound } from "./audio.js?v=polish9w";
-import { castSvg, shortFor } from "./cast.js?v=polish9w";
-import { SPACES, GROUPS } from "./data.js?v=polish9w";
+import { playSound } from "./audio.js?v=polish9x";
+import { castSvg, shortFor } from "./cast.js?v=polish9x";
+import { SPACES, GROUPS } from "./data.js?v=polish9x";
 
 let shortTimer = 0;
 let shortRetry = 0;
@@ -518,24 +518,28 @@ export function playFx(fx, fewer) {
         ghost.className = "fx-hop";
         ghost.style.setProperty("--pc", token.style.getPropertyValue("--pc") || leaver.color || "#c0392b");
         ghost.innerHTML = token.innerHTML;
-        ghost.style.width = "112px";
-        ghost.style.height = "112px";
+        ghost.querySelector(".piece-bob")?.classList.remove("hop");
+        const live = token.getBoundingClientRect();
+        const size = Math.max(54, Math.min(76, (live.width || 42) * 1.42));
+        ghost.style.width = `${size}px`;
+        ghost.style.height = `${size}px`;
         host.appendChild(ghost);
         const shade = document.createElement("i");
         shade.className = "fx-hop-shadow";
-        shade.style.width = "78px";
-        shade.style.height = "22px";
+        shade.style.width = `${Math.round(size * 0.62)}px`;
+        shade.style.height = `${Math.round(size * 0.16)}px`;
         host.appendChild(shade);
         token.style.opacity = "0";
         ghost.animate([
           { transform: `translate(${jailAt.x}px, ${jailAt.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
-          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y - 92}px) translate(-50%, -50%) scale(1.22, 0.82) rotate(-10deg)`, offset: 0.48 },
+          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y - 78}px) translate(-50%, -50%) scale(0.9, 1.18) rotate(-8deg)`, offset: 0.48 },
+          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y - 8}px) translate(-50%, -50%) scale(1.14, 0.84) rotate(0deg)`, offset: 0.86 },
           { transform: `translate(${jailAt.x + 36}px, ${jailAt.y - 8}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
         ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
         shade.animate([
-          { transform: `translate(${jailAt.x}px, ${jailAt.y + 28}px) translate(-50%, -50%) scale(1)`, opacity: 0.62 },
-          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y + 22}px) translate(-50%, -50%) scale(0.28)`, opacity: 0.12, offset: 0.48 },
-          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y + 26}px) translate(-50%, -50%) scale(1.08)`, opacity: 0.5 },
+          { transform: `translate(${jailAt.x}px, ${jailAt.y + 22}px) translate(-50%, -50%) scale(1)`, opacity: 0.5 },
+          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y + 18}px) translate(-50%, -50%) scale(0.42)`, opacity: 0.14, offset: 0.48 },
+          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y + 20}px) translate(-50%, -50%) scale(1.06)`, opacity: 0.44 },
         ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
         window.setTimeout(() => {
           ghost.remove();

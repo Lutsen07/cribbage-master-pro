@@ -1,4 +1,4 @@
-import { tokenSvg } from "./tokens.js?v=polish9w";
+import { tokenSvg } from "./tokens.js?v=polish9x";
 
 /** Standing 3D piece. Color is the player color. */
 export function pieceHtml(player, hopping, live) {

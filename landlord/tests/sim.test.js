@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { createGame, apply, cashTotal, auctionActorId } from "../js/engine.js";
+import { createGame, apply, cashTotal, auctionActorId, canRaiseCash } from "../js/engine.js";
 import { SPACES, PROPERTY_INDEXES, GROUP_MEMBERS, GROUPS } from "../js/data.js";
 
 const STREET_GROUPS = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue"];
@@ -88,6 +88,7 @@ function raiseOrPay(state) {
       /* keep looking */
     }
   }
+  if (canRaiseCash(state, p.id)) throw new Error("Bot could not find a legal raise for " + p.name);
   return apply(state, { type: "bankrupt" });
 }
 

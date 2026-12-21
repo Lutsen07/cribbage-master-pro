@@ -919,11 +919,21 @@ function settleInterestQueue(state) {
   return true;
 }
 
+export function canRaiseCash(state, playerId) {
+  for (const i of ownedIndexes(state, playerId)) {
+    if (!sellCheck(state, playerId, i)) return true;
+    const sp = spaceAt(i);
+    const prop = state.props[i];
+    if (!prop.mortgaged && !(sp.type === "street" && groupBuildings(state, sp.group) > 0)) return true;
+  }
+  return false;
+}
+
 function bankrupt(state) {
   const d = state.debt;
   if (!d) throw new Error("No debt to settle.");
   const debtor = playerById(state, d.debtorId);
-  if (netWorthRaise(state, debtor.id) >= d.amount && debtor.cash < d.amount) {
+  if (debtor.cash < d.amount && canRaiseCash(state, debtor.id)) {
     throw new Error("You can still raise the money. Sell buildings or mortgage first.");
   }
   // Sell any remaining buildings at half price into the debtor's cash first.

@@ -44,11 +44,21 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 [hidden] { display: none !important; }
 .setup {
   height: 100%;
-  overflow: auto;
-  padding: 18px 22px 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px 0;
   color: #f7f1e6;
 }
-.setup h1 { margin: 0 0 4px; font-size: 42px; letter-spacing: 0.02em; }
+.setup-scroll { flex: 1; min-height: 0; overflow: auto; }
+.setup-bar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 10px;
+  padding: 8px 0 10px;
+  background: #123126;
+}
+.setup h1 { margin: 0 0 4px; font-size: 32px; letter-spacing: 0.02em; }
 .preview-label {
   display: inline-block;
   margin: 0 0 10px;
@@ -70,8 +80,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   align-items: center;
   background: rgba(255,255,255,0.08);
   border-radius: 16px;
-  padding: 10px;
-  margin-bottom: 10px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
 }
 .player-setup input {
   min-height: 48px;
@@ -82,8 +92,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 }
 .token-picks { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
 .token-picks button {
-  width: 64px;
-  height: 64px;
+  width: 48px;
+  height: 48px;
   padding: 4px;
   display: grid;
   place-items: center;

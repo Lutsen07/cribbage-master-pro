@@ -16,7 +16,7 @@ import {
   rentFor,
   buildCheck,
   sellCheck,
-  netWorthRaise,
+  canRaiseCash,
 } from "./engine.js";
 import { tokenSvg } from "./tokens.js";
 
@@ -99,32 +99,36 @@ function renderSetup() {
   gameEl.hidden = true;
   const taken = new Set(setup.players.slice(0, setup.count).map((p) => p.token));
   setupEl.innerHTML = `
-    ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
-    <h1>Landlord</h1>
-    <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
-    <div class="setup-row" id="count-row">
-      ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
-    </div>
-    ${setup.players.slice(0, setup.count).map((p, i) => `
-      <div class="player-setup">
-        <label>Name</label>
-        <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
-        <div class="token-picks">
-          ${TOKENS.map((t) => {
-            const mine = p.token === t.id;
-            const used = taken.has(t.id) && !mine;
-            return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
-          }).join("")}
-        </div>
+    <div class="setup-scroll">
+      ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <h1>Landlord</h1>
+      <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
+      <div class="setup-row" id="count-row">
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
       </div>
-    `).join("")}
-    <div class="toggle">
-      <span>Free Parking pot (house rule)</span>
-      <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
+      ${setup.players.slice(0, setup.count).map((p, i) => `
+        <div class="player-setup">
+          <label>Name</label>
+          <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
+          <div class="token-picks">
+            ${TOKENS.map((t) => {
+              const mine = p.token === t.id;
+              const used = taken.has(t.id) && !mine;
+              return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+            }).join("")}
+          </div>
+        </div>
+      `).join("")}
+      <div class="toggle">
+        <span>Free Parking pot (house rule)</span>
+        <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
+      </div>
+      <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
     </div>
-    <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
-    <button type="button" class="primary" id="start">Start game</button>
-    ${load() ? `<button type="button" id="resume" style="margin-left:8px">Resume saved game</button>` : ""}
+    <div class="setup-bar">
+      <button type="button" class="primary" id="start">Start game</button>
+      ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
+    </div>
   `;
 }
 
@@ -329,7 +333,7 @@ function renderActions() {
     const who = state.players.find((x) => x.id === d.debtorId);
     bits.push(`<button type="button" class="primary" data-act="payDebt" ${who.cash < d.amount ? "disabled" : ""}>Pay ${money(d.amount)}</button>`);
     bits.push(`<button type="button" data-act="raise">Sell or mortgage</button>`);
-    const canRaise = netWorthRaise(state, who.id) >= d.amount;
+    const canRaise = who.cash < d.amount && canRaiseCash(state, who.id);
     bits.push(`<button type="button" class="danger" data-act="bankrupt" ${canRaise ? "disabled" : ""}>Declare bankruptcy</button>`);
   }
   if (state.phase === "manage" || state.phase === "roll" || state.phase === "jail") {

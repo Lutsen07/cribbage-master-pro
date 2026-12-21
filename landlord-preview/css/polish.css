@@ -201,28 +201,41 @@
 }
 .die .face .die-face { width: 100%; height: 100%; margin: 0; }
 .die { transform: rotateX(-16deg) rotateY(22deg); transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
-.die.rolling,
 .die:not(.rolling) {
   transform: none;
   perspective: none;
 }
-.die.rolling .cube,
 .die:not(.rolling) .cube {
   transform: none !important;
   transform-style: flat;
   -webkit-transform-style: flat;
   transition: none;
 }
-.die.rolling .face,
 .die:not(.rolling) .face {
   transform: none !important;
   backface-visibility: visible;
   -webkit-backface-visibility: visible;
 }
-.die.rolling .face:not(.front),
 .die:not(.rolling) .face:not(.front) { opacity: 0; visibility: hidden; }
-.die.rolling .face.front,
 .die:not(.rolling) .face.front { opacity: 1; visibility: visible; }
+.die.rolling {
+  transform: none;
+  perspective: 640px;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  overflow: visible;
+}
+.die.rolling .cube {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: none;
+}
+.die.rolling .face {
+  opacity: 1;
+  visibility: visible;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
 .die .face { box-shadow: inset -8px -10px 0 rgba(0,0,0,0.1); }
 .die .f1 { transform: rotateY(0deg) translateZ(39px); }
 .die .f6 { transform: rotateY(180deg) translateZ(39px); }

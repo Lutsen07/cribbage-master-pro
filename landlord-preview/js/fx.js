@@ -1,6 +1,6 @@
-import { playSound } from "./audio.js?v=polish9r";
-import { castSvg, shortFor } from "./cast.js?v=polish9r";
-import { SPACES, GROUPS } from "./data.js?v=polish9r";
+import { playSound } from "./audio.js?v=polish9s";
+import { castSvg, shortFor } from "./cast.js?v=polish9s";
+import { SPACES, GROUPS } from "./data.js?v=polish9s";
 
 let shortTimer = 0;
 let shortRetry = 0;
@@ -357,11 +357,11 @@ function flipCard(chest) {
   const inner = card.querySelector(".fx-flip-inner");
   const anim = inner.animate([
     { transform: "rotateY(0deg) rotateX(8deg) scale(0.72) rotate(-8deg)" },
-    { transform: "rotateY(0deg) rotateX(4deg) scale(1) rotate(0deg)", offset: 0.14 },
-    { transform: "rotateY(0deg) rotateX(4deg) scale(1) rotate(0deg)", offset: 0.5 },
-    { transform: "rotateY(92deg) rotateX(2deg) scale(1.06) rotate(0deg)", offset: 0.68 },
+    { transform: "rotateY(0deg) rotateX(4deg) scale(1) rotate(0deg)", offset: 0.16 },
+    { transform: "rotateY(0deg) rotateX(4deg) scale(1) rotate(0deg)", offset: 0.34 },
+    { transform: "rotateY(88deg) rotateX(2deg) scale(1.04) rotate(0deg)", offset: 0.62 },
     { transform: "rotateY(180deg) rotateX(0deg) scale(1) rotate(0deg)" },
-  ], { duration: 1100, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+  ], { duration: 1100, easing: "linear", fill: "forwards" });
   const watchFlip = () => {
     const tf = getComputedStyle(inner).transform;
     let turned = 0;

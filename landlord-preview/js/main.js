@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish9r";
+} from "./data.js?v=polish9s";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish9r";
-import { tokenSvg } from "./tokens.js?v=polish9r";
-import { landingMessage } from "./landing.js?v=polish9r";
-import { boardTileLabel } from "./board-label.js?v=polish9r";
-import { noticesFromLog } from "./notices.js?v=polish9r";
-import { die3d } from "./dice3d.js?v=polish9r";
-import { pieceHtml } from "./pieces.js?v=polish9r";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9r";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9r";
-import { castSvg } from "./cast.js?v=polish9r";
+} from "./engine.js?v=polish9s";
+import { tokenSvg } from "./tokens.js?v=polish9s";
+import { landingMessage } from "./landing.js?v=polish9s";
+import { boardTileLabel } from "./board-label.js?v=polish9s";
+import { noticesFromLog } from "./notices.js?v=polish9s";
+import { die3d } from "./dice3d.js?v=polish9s";
+import { pieceHtml } from "./pieces.js?v=polish9s";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9s";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9s";
+import { castSvg } from "./cast.js?v=polish9s";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -908,35 +908,39 @@ function maybeAnimateDice() {
   tumbleUntil = performance.now() + 900;
   document.body.classList.add("motion-busy");
   playSound("roll");
+  const tumbleEnd = {
+    1: "rotateX(-18deg) rotateY(26deg)",
+    2: "rotateX(-64deg) rotateY(22deg)",
+    3: "rotateX(-18deg) rotateY(-64deg)",
+    4: "rotateX(-18deg) rotateY(64deg)",
+    5: "rotateX(64deg) rotateY(22deg)",
+    6: "rotateX(-18deg) rotateY(154deg)",
+  };
   stage.querySelectorAll(".die").forEach((die, i) => {
     const value = Number(die.dataset.value || 1);
     const cube = die.querySelector(".cube");
-    const cycle = [6, 3, 1, 4, 5, 2, 6, 1];
-    let step = 0;
-    const showFace = (shown) => {
-      cube?.querySelectorAll(".face").forEach((face) => face.classList.remove("front"));
-      cube?.querySelector(`.f${shown}`)?.classList.add("front");
-    };
-    showFace(cycle[i % cycle.length]);
-    const spinner = window.setInterval(() => {
-      step += 1;
-      showFace(step >= 8 ? value : cycle[(step + i * 3) % cycle.length]);
-    }, 90);
-    die.animate([
-      { transform: "translateY(0) rotate(-10deg) scale(1, 1)" },
-      { transform: "translateY(-18px) rotate(16deg) scale(1.08, 0.92)", offset: 0.22 },
-      { transform: "translateY(-6px) rotate(-14deg) scale(0.86, 1.12)", offset: 0.46 },
-      { transform: "translateY(-14px) rotate(11deg) scale(1.06, 0.94)", offset: 0.7 },
-      { transform: "translateY(0) rotate(0deg) scale(1, 1)" },
-    ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
-    window.setTimeout(() => {
-      window.clearInterval(spinner);
-      showFace(value);
-    }, 780);
+    cube?.querySelectorAll(".face").forEach((face) => face.classList.remove("front"));
+    cube?.querySelector(`.f${value}`)?.classList.add("front");
+    const spinX = 540 + i * 70;
+    const spinY = 420 + i * 90;
+    cube?.animate([
+      { transform: `rotateX(${-22 - i * 8}deg) rotateY(${28 + i * 16}deg)` },
+      { transform: `rotateX(${spinX * 0.28}deg) rotateY(${spinY * 0.34}deg)`, offset: 0.24 },
+      { transform: `rotateX(${spinX * 0.55}deg) rotateY(${-spinY * 0.62}deg)`, offset: 0.5 },
+      { transform: `rotateX(${spinX * 0.82}deg) rotateY(${spinY * 0.86}deg)`, offset: 0.76 },
+      { transform: tumbleEnd[value] || tumbleEnd[1] },
+    ], { duration: 820, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
   });
+  stage.querySelector(".dice-pair")?.animate([
+    { transform: "translateY(0) scale(1, 1)" },
+    { transform: "translateY(-16px) scale(1.04, 0.96)", offset: 0.22 },
+    { transform: "translateY(-4px) scale(0.96, 1.06)", offset: 0.48 },
+    { transform: "translateY(-12px) scale(1.03, 0.97)", offset: 0.72 },
+    { transform: "translateY(0) scale(1, 1)" },
+  ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
   window.setTimeout(() => {
+    stage.querySelector(".dice-pair")?.getAnimations().forEach((anim) => anim.cancel());
     stage.querySelectorAll(".die").forEach((die) => {
-      die.getAnimations().forEach((anim) => anim.cancel());
       die.querySelector(".cube")?.getAnimations().forEach((anim) => anim.cancel());
       die.classList.remove("rolling");
     });
@@ -1727,5 +1731,5 @@ window.addEventListener("landlord-card-revealed", () => {
 });
 
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish9r").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9s").then((mod) => mod.runShowcase());
 }

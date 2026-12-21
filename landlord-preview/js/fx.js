@@ -52,11 +52,9 @@ export function playShort(kind, fewer) {
   const layer = document.getElementById("short-layer");
   if (!spec || !layer) return;
   layer.hidden = false;
-  layer.innerHTML = `<button type="button" class="short-card enter" id="skip-short">
+  layer.innerHTML = `<button type="button" class="short-stage enter" id="skip-short">
     <span class="cast" data-mood="${spec.mood}">${castSvg(spec.who, spec.mood)}</span>
-    <strong>${spec.title}</strong>
-    <span>${spec.line}</span>
-    <em>Tap to skip</em>
+    <span class="bubble"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></span>
   </button>`;
   window.clearTimeout(shortTimer);
   shortTimer = window.setTimeout(hideShort, 2400);

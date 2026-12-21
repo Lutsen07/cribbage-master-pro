@@ -2,6 +2,7 @@ import {
   SPACES,
   GROUPS,
   GROUP_MEMBERS,
+  PROPERTY_INDEXES,
   TOKENS,
   PLAYER_COLORS,
   RULES,
@@ -27,6 +28,7 @@ import { die3d } from "./dice3d.js?v=polish";
 import { pieceHtml } from "./pieces.js?v=polish";
 import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish";
 import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish";
+import { castSvg } from "./cast.js?v=polish";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -136,19 +138,21 @@ function renderSetup() {
   gameEl.hidden = true;
   const taken = new Set(setup.players.slice(0, setup.count).map((p) => p.token));
   setupEl.innerHTML = `
-    <div class="setup-scroll">
+    <div class="setup-scroll title-screen">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
-      <p class="logo-kicker">A family board game</p>
-      <h1>Landlord</h1>
+      <h1 class="logo-shine">Landlord</h1>
+      <div class="cast-line">
+        <span class="cast-mini">${castSvg("willa", "grin")}<b>Willa</b></span>
+        <span class="cast-mini">${castSvg("ned", "smile")}<b>Ned</b></span>
+        <span class="cast-mini">${castSvg("juniper", "stern")}<b>Juniper</b></span>
+      </div>
       ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
-      <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
       <div class="setup-row count-row" id="count-row">
         ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n}</button>`).join("")}
       </div>
       ${setup.players.slice(0, setup.count).map((p, i) => `
-        <div class="player-setup">
-          <label>Name</label>
-          <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
+        <div class="player-setup" style="--pc:${PLAYER_COLORS[i]}">
+          <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}" aria-label="Name">
           <div class="token-picks">
             ${TOKENS.map((t) => {
               const mine = p.token === t.id;
@@ -159,10 +163,9 @@ function renderSetup() {
         </div>
       `).join("")}
       <div class="toggle">
-        <span>Free Parking pot (house rule)</span>
+        <span>Free Parking pot</span>
         <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
       </div>
-      <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
     </div>
     <div class="setup-bar">
       <button type="button" class="primary" id="start">Start game</button>
@@ -267,11 +270,9 @@ function paintLandingLabel() {
 }
 
 function showToast(text) {
-  if (!toastEl || !text) return;
-  toastEl.hidden = false;
-  toastEl.textContent = text;
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 3000);
+  // One transient banner is the landing label. The ticker keeps the log.
+  if (toastEl) toastEl.hidden = true;
+  void text;
 }
 
 function newLogLines(before, after) {
@@ -393,7 +394,7 @@ function renderBoard() {
     const tokens = here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("");
     let face = "";
     if (sp.type === "go") {
-      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span>`;
+      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else if (sp.type === "jail") {
       const inside = here.filter((p) => p.inJail);
       const visiting = here.filter((p) => !p.inJail);
@@ -492,19 +493,35 @@ function focusPlayer() {
   return current();
 }
 
+function ownedSwatches(playerId) {
+  const groups = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue", "railroad", "utility"];
+  return groups.map((g) => {
+    const members = GROUP_MEMBERS[g] || [];
+    const n = members.filter((i) => state.props[i].owner === playerId).length;
+    if (!n) return "";
+    return `<i class="swatch" style="background:${GROUPS[g].color}" title="${GROUPS[g].name} ${n}"></i>`;
+  }).join("");
+}
+
 function renderPlayers() {
   const focus = focusPlayer();
-  playersEl.innerHTML = state.players.map((p) => {
-    const owned = Object.values(state.props).filter((prop) => prop.owner === p.id).length;
-    return `
+  playersEl.innerHTML = state.players.map((p) => `
     <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
       <span class="chip-piece" style="background:${p.color}">${tokenSvg(p.token)}</span>
-      <span class="chip-name">${escapeAttr(p.name)}${p.inJail ? " · Jail" : ""}</span>
-      <span class="chip-meta">${owned} prop${owned === 1 ? "" : "s"}</span>
+      <span class="chip-name">${escapeAttr(p.name)}</span>
+      <span class="swatches">${ownedSwatches(p.id)}</span>
       <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${p.bankrupt ? "—" : money(p.cash)}${cashFlash[p.id] ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
-      <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
-    </button>`;
-  }).join("");
+      ${p.inJail ? `<span class="badge jail-badge">Jail</span>` : ""}
+      <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length ? `GOOJF ${p.jailCards.length}` : ""}</span>
+    </button>`).join("");
+  const strip = document.getElementById("owned-strip");
+  if (strip) {
+    const me = current();
+    const owned = PROPERTY_INDEXES.filter((i) => state.props[i].owner === me.id);
+    strip.innerHTML = owned.length
+      ? owned.map((i) => `<button type="button" data-space-jump="${i}" style="--g:${SPACES[i].group ? GROUPS[SPACES[i].group].color : "#ccc"}">${escapeAttr(SPACES[i].shortName)}</button>`).join("")
+      : `<span>No properties yet</span>`;
+  }
 }
 
 function current() {
@@ -562,7 +579,7 @@ function renderActions() {
   const bits = [];
   const p = current();
   if (state.phase === "roll") {
-    bits.push(`<button type="button" class="primary" data-act="roll">Roll</button>`);
+    bits.push(`<button type="button" class="primary icon-roll" data-act="roll">Roll</button>`);
   }
   if (state.phase === "jail") {
     bits.push(`<button type="button" class="primary" data-act="jailRoll">Roll for doubles</button>`);
@@ -597,7 +614,7 @@ function renderActions() {
     bits.push(`<button type="button" class="danger" data-act="bankrupt" ${canRaise ? "disabled" : ""}>Declare bankruptcy</button>`);
   }
   if (state.phase === "manage" || state.phase === "roll" || state.phase === "jail") {
-    bits.push(`<div class="row"><button type="button" data-act="manage">Build / mortgage</button><button type="button" data-act="trade">Trade</button></div>`);
+    bits.push(`<div class="row"><button type="button" class="icon-build" data-act="manage">Build</button><button type="button" class="icon-trade" data-act="trade">Trade</button></div>`);
   }
   if (state.phase === "manage") {
     bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
@@ -1065,6 +1082,10 @@ function askNewGame() {
 }
 
 document.getElementById("new-game").addEventListener("click", askNewGame);
+document.getElementById("owned-strip")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-space-jump]");
+  if (btn) showDeed(Number(btn.dataset.spaceJump));
+});
 document.getElementById("dice-mount")?.addEventListener("click", () => {
   if (!state || moveAnim) return;
   if (state.phase === "roll") dispatch({ type: "roll" });

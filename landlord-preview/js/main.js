@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish9b";
+} from "./data.js?v=polish9r";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish9b";
-import { tokenSvg } from "./tokens.js?v=polish9b";
-import { landingMessage } from "./landing.js?v=polish9b";
-import { boardTileLabel } from "./board-label.js?v=polish9b";
-import { noticesFromLog } from "./notices.js?v=polish9b";
-import { die3d, DIE_SHOW } from "./dice3d.js?v=polish9b";
-import { pieceHtml } from "./pieces.js?v=polish9b";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9b";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx } from "./fx.js?v=polish9b";
-import { castSvg } from "./cast.js?v=polish9b";
+} from "./engine.js?v=polish9r";
+import { tokenSvg } from "./tokens.js?v=polish9r";
+import { landingMessage } from "./landing.js?v=polish9r";
+import { boardTileLabel } from "./board-label.js?v=polish9r";
+import { noticesFromLog } from "./notices.js?v=polish9r";
+import { die3d } from "./dice3d.js?v=polish9r";
+import { pieceHtml } from "./pieces.js?v=polish9r";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9r";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9r";
+import { castSvg } from "./cast.js?v=polish9r";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -144,17 +144,38 @@ function dispatch(action) {
       landing.space = sp.index;
       landing.spaceName = sp.name;
     }
-    render();
     if (!moveAnim && !tumbleTimer && !pendingMove) flushFx();
+    render();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
   }
 }
 
+function boardFxBusy() {
+  return !!pendingFx || !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-spark, #fx-layer .fx-spark-ring");
+}
+
+function fxLayerBusy() {
+  return !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-bars, #fx-layer .fx-spark, #fx-layer .fx-spark-ring");
+}
+
 function flushFx() {
   const fx = pendingFx;
   pendingFx = null;
-  if (fx) playFx(fx, prefs.fewer);
+  if (fx) {
+    playFx(fx, prefs.fewer);
+    if (state) render();
+    const started = performance.now();
+    const settle = () => {
+      if (!state) return;
+      if (fxLayerBusy() && performance.now() - started < 1400) {
+        window.setTimeout(settle, 50);
+        return;
+      }
+      render();
+    };
+    window.setTimeout(settle, prefs.fewer ? 0 : 60);
+  }
 }
 
 function money(n) {
@@ -300,8 +321,8 @@ function beginMove(before, after) {
         moveAnim.timer = window.setTimeout(() => {
           if (!moveAnim) return;
           moveAnim = null;
-          render();
           flushFx();
+          render();
         }, hopMs);
         return;
       }
@@ -336,9 +357,9 @@ function hopPiece(playerId, fromIndex, toIndex) {
   piece.style.opacity = "0";
   const from = fromEl.getBoundingClientRect();
   const to = toEl.getBoundingClientRect();
-  const start = { x: from.left + from.width / 2, y: from.top + from.height * 0.62 };
-  const end = { x: to.left + to.width / 2, y: to.top + to.height * 0.62 };
-  const size = Math.max(64, Math.min(92, piece.getBoundingClientRect().width * 1.7 || 72));
+  const start = { x: from.left + from.width / 2, y: from.top + from.height * 0.42 };
+  const end = { x: to.left + to.width / 2, y: to.top + to.height * 0.42 };
+  const size = Math.max(96, Math.min(128, (piece.getBoundingClientRect().width || 42) * 2.4));
   const ghost = document.createElement("div");
   ghost.className = "fx-hop";
   ghost.style.setProperty("--pc", piece.style.getPropertyValue("--pc") || "#c0392b");
@@ -348,9 +369,11 @@ function hopPiece(playerId, fromIndex, toIndex) {
   host.appendChild(ghost);
   const shade = document.createElement("i");
   shade.className = "fx-hop-shadow";
+  shade.style.width = `${Math.round(size * 0.7)}px`;
+  shade.style.height = `${Math.round(size * 0.2)}px`;
   host.appendChild(shade);
   const midX = (start.x + end.x) / 2;
-  const midY = Math.min(start.y, end.y) - 148;
+  const midY = Math.max(78, Math.min(start.y, end.y) - 176);
   const ease = "cubic-bezier(.2,.9,.2,1)";
   const dur = 420;
   ghost.animate([
@@ -390,14 +413,14 @@ function skipMove() {
     piece.classList.remove("hopping");
   });
   if (!moveAnim) {
-    render();
     flushFx();
+    render();
     return;
   }
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
-  render();
   flushFx();
+  render();
 }
 
 function paintLandingLabel() {
@@ -888,18 +911,38 @@ function maybeAnimateDice() {
   stage.querySelectorAll(".die").forEach((die, i) => {
     const value = Number(die.dataset.value || 1);
     const cube = die.querySelector(".cube");
-    const rest = DIE_SHOW[value] || DIE_SHOW[1];
-    cube?.animate([
-      { transform: "rotateX(-28deg) rotateY(36deg) rotateZ(-8deg)" },
-      { transform: `rotateX(${200 + i * 36}deg) rotateY(${150 + i * 48}deg) rotateZ(${10 - i * 6}deg)` },
-      { transform: `rotateX(${410 + i * 28}deg) rotateY(${330 + i * 36}deg) rotateZ(${-8 + i * 4}deg)` },
-      { transform: `rotateX(${620 + i * 18}deg) rotateY(${510 + i * 24}deg) rotateZ(4deg)` },
-      { transform: rest },
-    ], { duration: 840, easing: "cubic-bezier(.35,.15,.25,1)", fill: "forwards" });
+    const cycle = [6, 3, 1, 4, 5, 2, 6, 1];
+    let step = 0;
+    const showFace = (shown) => {
+      cube?.querySelectorAll(".face").forEach((face) => face.classList.remove("front"));
+      cube?.querySelector(`.f${shown}`)?.classList.add("front");
+    };
+    showFace(cycle[i % cycle.length]);
+    const spinner = window.setInterval(() => {
+      step += 1;
+      showFace(step >= 8 ? value : cycle[(step + i * 3) % cycle.length]);
+    }, 90);
+    die.animate([
+      { transform: "translateY(0) rotate(-10deg) scale(1, 1)" },
+      { transform: "translateY(-18px) rotate(16deg) scale(1.08, 0.92)", offset: 0.22 },
+      { transform: "translateY(-6px) rotate(-14deg) scale(0.86, 1.12)", offset: 0.46 },
+      { transform: "translateY(-14px) rotate(11deg) scale(1.06, 0.94)", offset: 0.7 },
+      { transform: "translateY(0) rotate(0deg) scale(1, 1)" },
+    ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+    window.setTimeout(() => {
+      window.clearInterval(spinner);
+      showFace(value);
+    }, 780);
   });
   window.setTimeout(() => {
+    stage.querySelectorAll(".die").forEach((die) => {
+      die.getAnimations().forEach((anim) => anim.cancel());
+      die.querySelector(".cube")?.getAnimations().forEach((anim) => anim.cancel());
+      die.classList.remove("rolling");
+    });
     stage.classList.remove("tumbling");
-    stage.querySelectorAll(".die").forEach((die) => die.classList.remove("rolling"));
+  }, 840);
+  window.setTimeout(() => {
     tumbleUntil = 0;
     if (!moveAnim) document.body.classList.remove("motion-busy");
     if (state && !moveAnim && !pendingMove) render();
@@ -1120,8 +1163,9 @@ function render() {
   promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
   renderActions();
   const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || !!document.querySelector(".dice-stage.tumbling");
-  document.body.classList.toggle("motion-busy", motionBusy);
-  if (motionBusy) {
+  const fxBusy = boardFxBusy();
+  document.body.classList.toggle("motion-busy", motionBusy || fxBusy);
+  if (motionBusy || fxBusy) {
     overlayEl.hidden = true;
   } else if (state.phase === "card" && state.pending?.cardId && !cardHold && !cardFlipPending()) {
     hideShort();
@@ -1140,8 +1184,13 @@ function render() {
     hideShort(true);
     if (!document.querySelector(".winner-token")) clearFx();
     showWinner();
+    if (!prefs.fewer && !document.body.dataset.confetti) {
+      document.body.dataset.confetti = "1";
+      spawnConfetti();
+    }
   } else {
     document.body.classList.remove("game-over");
+    delete document.body.dataset.confetti;
   }
   if (state.phase === "jail" && !moveAnim) {
     landLabelEl.hidden = false;
@@ -1610,7 +1659,7 @@ window.__landlord = {
     state.forcedDice = [pair];
   },
   skipMove,
-  isMoving: () => !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || cardFlipPending(),
+  isMoving: () => !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || cardFlipPending() || boardFxBusy(),
   notices: () => turnNotices.slice(),
   redraw() {
     if (state) render();
@@ -1678,5 +1727,5 @@ window.addEventListener("landlord-card-revealed", () => {
 });
 
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish9b").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9r").then((mod) => mod.runShowcase());
 }

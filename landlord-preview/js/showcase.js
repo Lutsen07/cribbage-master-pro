@@ -59,7 +59,7 @@ async function settleBuy(buy) {
   await waitMotion();
   const phase = window.__landlord.getState()?.phase;
   if (phase === "buy") {
-    document.querySelector(buy ? "[data-buy-deed] [data-act=buy]" : "[data-act=declineBuy]")?.click();
+    document.querySelector(buy ? "[data-buy-deed] [data-act=buy]" : "#overlay [data-act=declineBuy], [data-act=declineBuy]")?.click();
     await waitMotion();
   }
   if (window.__landlord.getState()?.phase === "auction") {
@@ -159,6 +159,7 @@ export async function runShowcase() {
   await landOn(7, 2, 3);
   await wait(1400);
   await finishBeat(800, false);
+  if (window.__landlord.getState()?.players.some((p) => p.inJail) || shortOpen()) await waitShort(3200);
   await endTurnIfNeeded();
 
   caption("Community Chest card flip");
@@ -170,7 +171,7 @@ export async function runShowcase() {
   caption("Go to Jail");
   await landOn(30, 3, 4);
   await wait(1200);
-  await finishBeat(3000);
+  await finishBeat(3800);
 
   caption("Leaving Jail");
   if (shortOpen()) await waitShort(400);
@@ -248,7 +249,7 @@ export async function runShowcase() {
   s3.players[s3.currentIndex].position = 6;
   api.redraw();
   await wait(300);
-  document.querySelector("[data-act=declineBuy]")?.click();
+  document.querySelector("#overlay [data-act=declineBuy]")?.click();
   await wait(800);
   document.querySelector("[data-act=bid]")?.click();
   await wait(900);

@@ -1,57 +1,66 @@
-/** Original Landlord cast. Not based on any published game art. */
-export function castSvg(who) {
+/** Original Landlord cast. Larger figures, three expressions. Not based on published art. */
+function face(mood) {
+  const mouth = mood === "grin"
+    ? `<path d="M46 78c8 10 20 10 28 0" fill="none" stroke="#1c1915" stroke-width="3"/>`
+    : mood === "stern"
+      ? `<path d="M48 82h24" stroke="#1c1915" stroke-width="3"/>`
+      : `<path d="M50 80c6 4 14 4 20 0" fill="none" stroke="#1c1915" stroke-width="3"/>`;
+  const brows = mood === "stern"
+    ? `<path d="M44 58l12 4M76 62l-12 4" stroke="#1c1915" stroke-width="3"/>`
+    : "";
+  return `${brows}<circle cx="52" cy="66" r="3" fill="#1c1915"/><circle cx="72" cy="66" r="3" fill="#1c1915"/>${mouth}`;
+}
+
+export function castSvg(who, mood = "smile") {
   if (who === "willa") {
-    return `<svg viewBox="0 0 120 140" aria-hidden="true">
-      <ellipse cx="60" cy="132" rx="34" ry="6" fill="rgba(0,0,0,0.22)"/>
-      <path d="M38 78c2 28 8 46 22 48 16-2 22-20 24-48" fill="#1f6f54"/>
-      <path d="M42 82h36v10H42z" fill="#e9c46a"/>
-      <circle cx="60" cy="46" r="24" fill="#f0c7a4"/>
-      <path d="M36 42c4-22 44-22 48 2-8-8-40-8-48-2z" fill="#3b2a22"/>
-      <circle cx="51" cy="46" r="5" fill="none" stroke="#1c1915" stroke-width="2"/>
-      <circle cx="69" cy="46" r="5" fill="none" stroke="#1c1915" stroke-width="2"/>
-      <path d="M56 46h8" stroke="#1c1915" stroke-width="2"/>
-      <circle cx="51" cy="46" r="1.6" fill="#1c1915"/>
-      <circle cx="69" cy="46" r="1.6" fill="#1c1915"/>
-      <path d="M52 58c6 5 12 5 18 0" fill="none" stroke="#1c1915" stroke-width="2"/>
-      <circle cx="46" cy="54" r="3" fill="#e7a08a" opacity="0.7"/>
-      <circle cx="74" cy="54" r="3" fill="#e7a08a" opacity="0.7"/>
-      <rect x="78" y="86" width="16" height="22" rx="3" fill="#f4efe4" stroke="#1c1915"/>
-      <path d="M82 92h8M82 98h8" stroke="#1c1915"/>
+    return `<svg viewBox="0 0 160 220" aria-hidden="true">
+      <ellipse cx="80" cy="208" rx="48" ry="8" fill="rgba(0,0,0,.22)"/>
+      <path d="M48 120c4 48 14 72 32 76 20-4 30-28 34-76" fill="#1f6f54"/>
+      <path d="M56 128h48v14H56z" fill="#e9c46a"/>
+      <circle cx="80" cy="72" r="36" fill="#f0c7a4"/>
+      <path d="M46 66c6-34 62-34 68 4-12-12-56-12-68-4z" fill="#3b2a22"/>
+      <circle cx="66" cy="70" r="8" fill="none" stroke="#1c1915" stroke-width="3"/>
+      <circle cx="94" cy="70" r="8" fill="none" stroke="#1c1915" stroke-width="3"/>
+      <path d="M74 70h12" stroke="#1c1915" stroke-width="3"/>
+      ${face(mood)}
+      <rect x="108" y="140" width="22" height="32" rx="3" fill="#f7f1e6" stroke="#1c1915" stroke-width="2"/>
+      <path d="M114 150h10M114 158h10" stroke="#1c1915"/>
     </svg>`;
   }
   if (who === "ned") {
-    return `<svg viewBox="0 0 120 140" aria-hidden="true">
-      <ellipse cx="60" cy="132" rx="34" ry="6" fill="rgba(0,0,0,0.22)"/>
-      <path d="M36 80c4 30 10 46 24 48 16-2 22-18 26-48" fill="#1f4e79"/>
-      <path d="M40 84h40l-4 12H44z" fill="#e9c46a"/>
-      <circle cx="60" cy="46" r="23" fill="#e7c2a0"/>
-      <path d="M38 38h44v8H38z" fill="#243444"/>
-      <circle cx="52" cy="48" r="2.2" fill="#1c1915"/>
-      <circle cx="68" cy="48" r="2.2" fill="#1c1915"/>
-      <path d="M54 60c5 3 9 3 14 0" fill="none" stroke="#1c1915" stroke-width="2"/>
-      <rect x="44" y="100" width="32" height="20" rx="3" fill="#f7f1e6" stroke="#1c1915"/>
-      <path d="M50 108h20M50 114h14" stroke="#1c1915"/>
+    return `<svg viewBox="0 0 160 220" aria-hidden="true">
+      <ellipse cx="80" cy="208" rx="48" ry="8" fill="rgba(0,0,0,.22)"/>
+      <path d="M46 122c6 50 16 72 34 76 20-4 30-26 36-76" fill="#1f4e79"/>
+      <path d="M54 132h52l-4 16H58z" fill="#e9c46a"/>
+      <circle cx="80" cy="72" r="34" fill="#e7c2a0"/>
+      <path d="M48 58h64v12H48z" fill="#243444"/>
+      ${face(mood)}
+      <rect x="58" y="156" width="44" height="28" rx="3" fill="#f7f1e6" stroke="#1c1915" stroke-width="2"/>
+      <path d="M66 166h28M66 174h18" stroke="#1c1915"/>
     </svg>`;
   }
-  return `<svg viewBox="0 0 120 140" aria-hidden="true">
-    <ellipse cx="60" cy="132" rx="34" ry="6" fill="rgba(0,0,0,0.22)"/>
-    <path d="M38 78c3 30 9 46 22 48 15-2 22-18 24-48" fill="#3d4f3a"/>
-    <circle cx="60" cy="46" r="23" fill="#d7b08c"/>
-    <path d="M36 40c6-18 42-18 48 2v6H36z" fill="#243028"/>
-    <circle cx="52" cy="48" r="2.2" fill="#1c1915"/>
-    <circle cx="68" cy="48" r="2.2" fill="#1c1915"/>
-    <path d="M54 60c5 3 9 3 14 0" fill="none" stroke="#1c1915" stroke-width="2"/>
-    <rect x="82" y="62" width="8" height="22" rx="3" fill="#c9a227"/>
-    <circle cx="86" cy="58" r="8" fill="#f4d27a"/>
-    <circle cx="86" cy="58" r="4" fill="#fff6d0"/>
+  return `<svg viewBox="0 0 160 220" aria-hidden="true">
+    <ellipse cx="80" cy="208" rx="48" ry="8" fill="rgba(0,0,0,.22)"/>
+    <path d="M48 122c5 48 14 72 32 76 20-4 30-28 34-76" fill="#3d4f3a"/>
+    <circle cx="80" cy="72" r="34" fill="#d7b08c"/>
+    <path d="M48 62c8-28 56-28 64 4v8H48z" fill="#243028"/>
+    ${face(mood)}
+    <rect x="112" y="100" width="10" height="36" rx="4" fill="#c9a227"/>
+    <circle cx="117" cy="94" r="12" fill="#f4d27a"/>
+    <circle cx="117" cy="94" r="6" fill="#fff6d0"/>
   </svg>`;
 }
 
 export function shortFor(kind) {
-  if (kind === "buy") return { who: "willa", title: "Willa", line: "The deed is yours." };
-  if (kind === "go") return { who: "ned", title: "Ned", line: "Salary from the bank." };
-  if (kind === "jail") return { who: "juniper", title: "Juniper", line: "This way to the cells." };
-  if (kind === "win") return { who: "willa", title: "Willa", line: "The block is settled." };
-  if (kind === "tax") return { who: "ned", title: "Ned", line: "The bank takes the tax." };
+  if (kind === "buy") return { who: "willa", title: "Willa", line: "The deed is yours.", mood: "grin" };
+  if (kind === "go") return { who: "ned", title: "Ned", line: "Salary from the bank.", mood: "grin" };
+  if (kind === "jail") return { who: "juniper", title: "Juniper", line: "This way to the cells.", mood: "stern" };
+  if (kind === "win") return { who: "willa", title: "Willa", line: "The block is settled.", mood: "grin" };
+  if (kind === "tax") return { who: "ned", title: "Ned", line: "The bank takes the tax.", mood: "stern" };
+  if (kind === "build") return { who: "willa", title: "Willa", line: "A new roof goes up.", mood: "smile" };
+  if (kind === "mortgage") return { who: "ned", title: "Ned", line: "The deed is pledged.", mood: "stern" };
+  if (kind === "auction") return { who: "ned", title: "Ned", line: "Going once.", mood: "smile" };
+  if (kind === "trade") return { who: "willa", title: "Willa", line: "A fair swap.", mood: "smile" };
+  if (kind === "bust") return { who: "juniper", title: "Juniper", line: "The books are closed.", mood: "stern" };
   return null;
 }

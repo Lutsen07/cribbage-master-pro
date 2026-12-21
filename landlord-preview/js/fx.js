@@ -52,14 +52,14 @@ export function playShort(kind, fewer) {
   const layer = document.getElementById("short-layer");
   if (!spec || !layer) return;
   layer.hidden = false;
-  layer.innerHTML = `<button type="button" class="short-card" id="skip-short">
-    <span class="cast">${castSvg(spec.who)}</span>
+  layer.innerHTML = `<button type="button" class="short-card enter" id="skip-short">
+    <span class="cast" data-mood="${spec.mood}">${castSvg(spec.who, spec.mood)}</span>
     <strong>${spec.title}</strong>
     <span>${spec.line}</span>
     <em>Tap to skip</em>
   </button>`;
   window.clearTimeout(shortTimer);
-  shortTimer = window.setTimeout(hideShort, 2200);
+  shortTimer = window.setTimeout(hideShort, 2400);
 }
 
 export function describeFx(before, after) {
@@ -79,7 +79,7 @@ export function describeFx(before, after) {
   else if (/built |hotel/i.test(text)) fx.kind = "build";
   else if (/mortgaged/.test(text)) fx.kind = "mortgage";
   else if (after.phase === "auction") fx.kind = "auction";
-  else if (/trade/i.test(text)) fx.kind = "trade";
+  else if (/offered a trade|Trade completed/i.test(text)) fx.kind = "trade";
   else if (after.dice && (!before.dice || before.dice.join() !== after.dice.join())) fx.kind = "roll";
   fx.sound = fx.kind;
   fx.before = before;
@@ -126,8 +126,27 @@ export function playFx(fx, fewer) {
     playShort("win", fewer);
     document.body.classList.add("celebrate");
     window.setTimeout(() => document.body.classList.remove("celebrate"), fewer ? 400 : 1600);
-  } else if (fx.kind === "build" || fx.kind === "mortgage" || fx.kind === "auction" || fx.kind === "trade" || fx.kind === "bust" || fx.kind === "leave") {
-    document.body.dataset.fx = fx.kind;
-    window.setTimeout(() => { delete document.body.dataset.fx; }, ms);
+  } else if (fx.kind === "build") {
+    fly("House", { x: window.innerWidth / 2, y: window.innerHeight / 2 }, { x: window.innerWidth * 0.72, y: window.innerHeight * 0.4 }, ms, "house-bit");
+    playShort("build", fewer);
+  } else if (fx.kind === "mortgage") {
+    fly("Pledged", { x: window.innerWidth / 2, y: 80 }, { x: window.innerWidth / 2, y: window.innerHeight / 2 }, ms, "deed");
+    playShort("mortgage", fewer);
+  } else if (fx.kind === "auction") {
+    fly("Going once", { x: window.innerWidth * 0.7, y: window.innerHeight * 0.35 }, { x: window.innerWidth * 0.45, y: window.innerHeight * 0.55 }, ms, "coin");
+    playShort("auction", fewer);
+  } else if (fx.kind === "trade") {
+    const a = after.players[0];
+    const b = after.players[1];
+    if (a && b) {
+      fly("Deed", chipPoint(a.id), chipPoint(b.id), ms, "deed");
+      fly("Deed", chipPoint(b.id), chipPoint(a.id), ms, "deed");
+    }
+    playShort("trade", fewer);
+  } else if (fx.kind === "bust") {
+    fly("Out", { x: window.innerWidth / 2, y: window.innerHeight / 2 }, chipPoint(after.players.find((p) => p.bankrupt)?.id ?? after.players[0].id), ms, "bust-bit");
+    playShort("bust", fewer);
+  } else if (fx.kind === "leave") {
+    fly("Free", spacePoint(10), chipPoint(after.players[after.currentIndex].id), ms, "coin");
   }
 }

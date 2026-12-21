@@ -390,15 +390,26 @@ function renderBoard() {
     const tile = boardTileLabel(state, i);
     const tileStyle = tile.color ? ` style="color:${tile.color}"` : "";
     const corner = sp.type === "go" || sp.type === "jail" || sp.type === "parking" || sp.type === "gotojail";
-    cells.push(`
-      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
-        ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
+    const tokens = here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("");
+    let face = "";
+    if (sp.type === "go") {
+      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span>`;
+    } else if (sp.type === "jail") {
+      const inside = here.filter((p) => p.inJail);
+      const visiting = here.filter((p) => !p.inJail);
+      face = `<span class="jail-cell"><span class="nw">In</span> <span class="nw">Jail</span><span class="tokens" data-count="${inside.length}">${inside.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-visit"><span class="nw">Just</span> <span class="nw">Visiting</span><span class="tokens" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span>`;
+    } else {
+      face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         ${spaceGlyph(sp)}
         <span class="nm">${spaceNameHtml(sp.shortName)}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens" data-count="${here.length}">${here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("")}</span>
+        <span class="tokens" data-count="${here.length}">${tokens}</span>`;
+    }
+    cells.push(`
+      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+        ${face}
         ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
     `);
@@ -447,11 +458,11 @@ function diceHtml() {
   const idle = state.dice ? "" : " idle";
   const total = state.dice ? a + b : "";
   return `<div class="dice-stage${idle}" id="dice-stage">
-    <div class="dice-tray">
+    <button type="button" class="dice-tray" id="dice-roll" aria-label="Roll the dice">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
-      <div class="dice-total" id="dice-total">${total || "–"}</div>
-    </div>
-    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Waiting for a roll"}</p>
+      <div class="dice-total" id="dice-total" ${state.dice ? "" : "hidden"}>${total}</div>
+    </button>
+    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
   </div>`;
 }
 
@@ -1054,6 +1065,12 @@ function askNewGame() {
 }
 
 document.getElementById("new-game").addEventListener("click", askNewGame);
+document.getElementById("dice-mount")?.addEventListener("click", () => {
+  if (!state || moveAnim) return;
+  if (state.phase === "roll") dispatch({ type: "roll" });
+  else if (state.phase === "utilityRoll") dispatch({ type: "utilityRoll" });
+  else if (state.phase === "jail") dispatch({ type: "jailRoll" });
+});
 document.getElementById("settings")?.addEventListener("click", showSettings);
 document.getElementById("short-layer")?.addEventListener("click", hideShort);
 document.addEventListener("pointerdown", () => unlockAudio(), { once: true });

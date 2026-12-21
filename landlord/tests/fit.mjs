@@ -1,4 +1,4 @@
-import { webkit } from "playwright";
+import { webkit } from "/tmp/pw/node_modules/playwright/index.mjs";
 
 const url = process.env.LANDLORD_URL || "http://127.0.0.1:8765/landlord/";
 const sizes = [

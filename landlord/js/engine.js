@@ -595,7 +595,7 @@ function doMoveRoll(state, dice) {
   if (doubles) {
     state.doublesCount += 1;
     if (state.doublesCount >= RULES.doublesToJail) {
-      state.rollNote = "3rd doubles — go to Jail";
+      state.rollNote = "3rd doubles, go to Jail";
       sendToJail(state, p);
       finishLanding(state);
       return;

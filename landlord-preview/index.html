@@ -9,20 +9,22 @@
   <meta name="apple-mobile-web-app-title" content="Landlord">
   <meta name="theme-color" content="#1b4332">
   <meta name="format-detection" content="telephone=no">
-  <title>Landlord Preview</title>
+  <title>Landlord</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="./css/game.css">
+  <link rel="stylesheet" href="./css/game.css?v=live2">
 </head>
 <body>
   <div id="app">
     <section id="setup" class="setup" hidden></section>
     <section id="game" class="game" hidden>
-      <header id="banner" class="banner"></header>
       <div class="stage">
-        <div id="board" class="board" aria-label="Game board"></div>
+        <div class="board-slot">
+          <div id="board" class="board" aria-label="Game board"></div>
+        </div>
         <aside class="side">
+          <header id="banner" class="banner"></header>
           <div id="players" class="players" aria-label="Players"></div>
           <div id="prompt" class="prompt"></div>
           <div id="actions" class="actions"></div>
@@ -32,11 +34,14 @@
       </div>
     </section>
     <div id="overlay" class="overlay" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+    <div id="land-label" class="land-label" hidden></div>
   </div>
+  <div id="rotate-msg" class="rotate-msg" role="status">Turn your iPad sideways</div>
   <script>
   window.LANDLORD_PREVIEW = true;
   window.LANDLORD_SAVE_KEY = "landlord-preview-save-v1";
-</script>
-  <script type="module" src="./js/main.js"></script>
+  </script>
+  <script type="module" src="./js/main.js?v=live2"></script>
 </body>
 </html>

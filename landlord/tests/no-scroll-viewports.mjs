@@ -211,6 +211,7 @@ for (const vp of viewports()) {
 
     await page.evaluate(() => window.__landlord.forceDice([1, 2]));
     await page.click("[data-act=roll]");
+    await page.waitForFunction(() => !window.__landlord.isMoving || !window.__landlord.isMoving());
     const buy = page.locator("[data-buy-deed]");
     if (await buy.count()) {
       await assertNoPageScroll(page, `${label} buy deed`);

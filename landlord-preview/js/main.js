@@ -6,22 +6,25 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js";
+} from "./data.js?v=live2";
 import {
   createGame,
   apply,
   serialize,
   deserialize,
+  migrate,
   auctionActorId,
   rentFor,
   buildCheck,
   sellCheck,
-  netWorthRaise,
-} from "./engine.js";
-import { tokenSvg } from "./tokens.js";
+  canRaiseCash,
+} from "./engine.js?v=live2";
+import { tokenSvg } from "./tokens.js?v=live2";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
+const BACKUP_KEY = "landlord-save-backup";
 const PREVIEW = !!window.LANDLORD_PREVIEW;
+let saveNotice = "";
 
 const setupEl = document.getElementById("setup");
 const gameEl = document.getElementById("game");
@@ -32,10 +35,17 @@ const promptEl = document.getElementById("prompt");
 const actionsEl = document.getElementById("actions");
 const overlayEl = document.getElementById("overlay");
 const rulesFlag = document.getElementById("rules-flag");
+const toastEl = document.getElementById("toast");
+const landLabelEl = document.getElementById("land-label");
 
 let state = null;
 let setup = freshSetup();
 let tradeDraft = null;
+let moveAnim = null;
+let landing = null;
+let turnNotices = [];
+let toastTimer = 0;
+let cashFlash = {};
 
 function freshSetup() {
   return {
@@ -53,20 +63,30 @@ function save() {
   localStorage.setItem(SAVE_KEY, serialize(state));
 }
 
+function backupRawSave(raw) {
+  if (!raw) return;
+  localStorage.setItem(BACKUP_KEY, raw);
+}
+
 function load() {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return null;
   try {
-    return deserialize(raw);
+    return migrate(deserialize(raw));
   } catch {
+    backupRawSave(raw);
+    saveNotice = "The saved game could not be loaded. A backup was kept.";
     return null;
   }
 }
 
 function dispatch(action) {
   try {
+    const before = state;
     state = apply(state, action);
     save();
+    noteMoney(before, state);
+    beginMove(before, state);
     render();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
@@ -75,6 +95,10 @@ function dispatch(action) {
 
 function money(n) {
   return `$${n}`;
+}
+
+function deedMoney(n) {
+  return `$${Number(n).toLocaleString("en-US")}`;
 }
 
 function gridPos(index) {
@@ -95,37 +119,220 @@ function renderSetup() {
   gameEl.hidden = true;
   const taken = new Set(setup.players.slice(0, setup.count).map((p) => p.token));
   setupEl.innerHTML = `
-    ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
-    <h1>Landlord</h1>
-    <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
-    <div class="setup-row" id="count-row">
-      ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
-    </div>
-    ${setup.players.slice(0, setup.count).map((p, i) => `
-      <div class="player-setup">
-        <label>Name</label>
-        <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
-        <div class="token-picks">
-          ${TOKENS.map((t) => {
-            const mine = p.token === t.id;
-            const used = taken.has(t.id) && !mine;
-            return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
-          }).join("")}
-        </div>
+    <div class="setup-scroll">
+      ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <h1>Landlord</h1>
+      ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
+      <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
+      <div class="setup-row" id="count-row">
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
       </div>
-    `).join("")}
-    <div class="toggle">
-      <span>Free Parking pot (house rule)</span>
-      <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
+      ${setup.players.slice(0, setup.count).map((p, i) => `
+        <div class="player-setup">
+          <label>Name</label>
+          <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
+          <div class="token-picks">
+            ${TOKENS.map((t) => {
+              const mine = p.token === t.id;
+              const used = taken.has(t.id) && !mine;
+              return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+            }).join("")}
+          </div>
+        </div>
+      `).join("")}
+      <div class="toggle">
+        <span>Free Parking pot (house rule)</span>
+        <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
+      </div>
+      <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
     </div>
-    <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
-    <button type="button" class="primary" id="start">Start game</button>
-    ${load() ? `<button type="button" id="resume" style="margin-left:8px">Resume saved game</button>` : ""}
+    <div class="setup-bar">
+      <button type="button" class="primary" id="start">Start game</button>
+      ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
+    </div>
   `;
 }
 
 function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+function displayPosition(player) {
+  if (moveAnim && moveAnim.playerId === player.id) return moveAnim.shown;
+  return player.position;
+}
+
+function pathBetween(from, to, backward) {
+  const path = [];
+  let cur = from;
+  if (from === to) return path;
+  if (backward) {
+    while (cur !== to) {
+      cur = (cur + 39) % 40;
+      path.push(cur);
+    }
+  } else {
+    while (cur !== to) {
+      cur = (cur + 1) % 40;
+      path.push(cur);
+    }
+  }
+  return path;
+}
+
+function beginMove(before, after) {
+  if (!before || !after) return;
+  const mover = after.players.find((p) => {
+    const prev = before.players.find((b) => b.id === p.id);
+    return prev && prev.position !== p.position;
+  });
+  if (!mover) {
+    if (landing && after.players[after.currentIndex]?.id !== landing.playerId) landing = null;
+    return;
+  }
+  const prev = before.players.find((b) => b.id === mover.id);
+  const jailJump = mover.inJail && mover.position === RULES.jailIndex && !prev.inJail;
+  const backward = !jailJump && mover.position !== prev.position && ((prev.position - mover.position + 40) % 40) <= 3
+    && ((mover.position - prev.position + 40) % 40) > 3;
+  const steps = jailJump ? [mover.position] : pathBetween(prev.position, mover.position, backward);
+  landing = {
+    playerId: mover.id,
+    space: mover.position,
+    color: mover.color,
+    name: mover.name,
+    spaceName: SPACES[mover.position].name,
+  };
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || steps.length === 0) {
+    moveAnim = null;
+    return;
+  }
+  moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
+  const tick = () => {
+    if (!moveAnim) return;
+    moveAnim.shown = moveAnim.steps[moveAnim.index];
+    moveAnim.index += 1;
+    renderBoard();
+    fitBoard();
+    if (moveAnim.index >= moveAnim.steps.length) {
+      moveAnim = null;
+      render();
+      return;
+    }
+    moveAnim.timer = window.setTimeout(tick, 150);
+  };
+  moveAnim.timer = window.setTimeout(tick, 150);
+}
+
+function skipMove() {
+  if (!moveAnim) return;
+  window.clearTimeout(moveAnim.timer);
+  moveAnim = null;
+  render();
+}
+
+function paintLandingLabel() {
+  if (!landLabelEl) return;
+  if (!landing || moveAnim) {
+    landLabelEl.hidden = true;
+    return;
+  }
+  landLabelEl.hidden = false;
+  landLabelEl.textContent = `${landing.name} landed on ${landing.spaceName}`;
+}
+
+function noticesFromLog(lines) {
+  const out = [];
+  for (const line of lines) {
+    let m = line.match(/^(.+) passed GO and collected \$(\d+)\.$/);
+    if (m) { out.push(`+$${m[2]} Passed GO`); continue; }
+    m = line.match(/^(.+) landed on GO and collected \$(\d+)\.$/);
+    if (m) { out.push(`Landed on GO`); out.push(`+$${m[2]} Landed on GO`); continue; }
+    m = line.match(/^(.+) paid (.+) \$(\d+) rent for (.+)\.$/);
+    if (m) {
+      out.push(`Paid $${m[3]} rent to ${m[2]} for ${m[4]}`);
+      out.push(`${m[2]} collected $${m[3]} rent`);
+      continue;
+    }
+    m = line.match(/^(.+) paid \$(\d+) (Income Tax|Luxury Tax) to the Bank\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} ${m[3]}`); continue; }
+    m = line.match(/^(.+) collected \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} collected $${m[2]}`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) to the Bank\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} to the Bank`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) to each other player\.$/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} to each other player`); continue; }
+    m = line.match(/^(.+) bought (.+) for \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
+    m = line.match(/^(.+) paid \$(\d+) and is out of Jail/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
+    m = line.match(/^(.+) did not roll doubles on the third try, paid \$(\d+)/);
+    if (m) { out.push(`${m[1]} paid $${m[2]} jail fine`); continue; }
+    m = line.match(/^(.+) landed on Free Parking and collected the \$(\d+) pot\.$/);
+    if (m) { out.push(`${m[1]} collected $${m[2]} Free Parking pot`); continue; }
+    m = line.match(/^(.+) won (.+) for \$(\d+)\.$/);
+    if (m) { out.push(`${m[1]} bought ${m[2]} for $${m[3]}`); continue; }
+  }
+  return out;
+}
+
+function showToast(text) {
+  if (!toastEl || !text) return;
+  toastEl.hidden = false;
+  toastEl.textContent = text;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 3000);
+}
+
+function newLogLines(before, after) {
+  if (after.log.length > before.log.length) return after.log.slice(before.log.length);
+  const prevLast = before.log[before.log.length - 1];
+  const idx = prevLast ? after.log.lastIndexOf(prevLast) : -1;
+  return idx >= 0 ? after.log.slice(idx + 1) : [];
+}
+
+function noteMoney(before, after) {
+  if (!before || !after) return;
+  if (after.currentIndex !== before.currentIndex) turnNotices = [];
+  const fresh = noticesFromLog(newLogLines(before, after));
+  if (fresh.length) {
+    turnNotices = turnNotices.concat(fresh);
+    showToast(fresh[fresh.length - 1]);
+  }
+  cashFlash = {};
+  for (const p of after.players) {
+    const prev = before.players.find((b) => b.id === p.id);
+    if (!prev || prev.cash === p.cash) continue;
+    cashFlash[p.id] = p.cash > prev.cash ? "flash-up" : "flash-down";
+  }
+  if (Object.keys(cashFlash).length) {
+    window.setTimeout(() => {
+      cashFlash = {};
+      if (state) renderPlayers();
+    }, 700);
+  }
+}
+
+function syncAppHeight() {
+  const vv = window.visualViewport;
+  const height = Math.round(vv && vv.height ? vv.height : window.innerHeight);
+  document.documentElement.style.setProperty("--app-height", `${height}px`);
+}
+
+function fitBoard() {
+  if (!state || gameEl.hidden) return;
+  const stage = boardEl.parentElement.parentElement;
+  const styles = getComputedStyle(stage);
+  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const gap = parseFloat(styles.columnGap || styles.gap) || 0;
+  const availH = stage.clientHeight - padY;
+  const availW = stage.clientWidth - padX - gap - 260;
+  const size = Math.max(0, Math.floor(Math.min(availH, availW)));
+  boardEl.style.width = `${size}px`;
+  boardEl.style.height = `${size}px`;
+  const font = Math.max(11, Math.min(16, Math.round(size / 52)));
+  boardEl.style.setProperty("--space-font", `${font}px`);
 }
 
 function renderBoard() {
@@ -136,13 +343,13 @@ function renderBoard() {
     const prop = state.props[i];
     const owner = ownerOf(i);
     const group = sp.group ? GROUPS[sp.group] : null;
-    const here = state.players.filter((p) => !p.bankrupt && p.position === i);
+    const here = state.players.filter((p) => !p.bankrupt && displayPosition(p) === i);
     const houses = prop?.houses || 0;
     let marks = "";
     if (houses === 5) marks = `<span class="hotel"></span>`;
     else marks = Array.from({ length: houses }, () => `<span class="house"></span>`).join("");
     cells.push(`
-      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row}">
+      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         <span class="nm">${sp.shortName}</span>
         ${sp.price ? `<span class="pr">${money(sp.price)}</span>` : ""}
@@ -156,18 +363,85 @@ function renderBoard() {
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
       <h2>LANDLORD</h2>
+      ${diceHtml()}
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : "Free Parking pays nothing"}</p>
       <p>Bank houses ${state.housesLeft} · hotels ${state.hotelsLeft}</p>
     </div>
   `;
+  maybeAnimateDice();
+}
+
+const PIP_MAP = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+function dieFace(value) {
+  const on = new Set(PIP_MAP[value] || []);
+  let cells = "";
+  for (let i = 0; i < 9; i++) cells += `<span class="pip ${on.has(i) ? "on" : ""}"></span>`;
+  return `<div class="die" data-value="${value}" aria-label="Die showing ${value}">${cells}</div>`;
+}
+
+function rollCaption() {
+  if (!state.dice) return "Roll the dice";
+  const [a, b] = state.dice;
+  const total = a + b;
+  const sum = `${a} + ${b} = ${total}`;
+  if (state.rollNote) return `${sum}. ${state.rollNote}`;
+  return sum;
+}
+
+function diceHtml() {
+  const a = state.dice ? state.dice[0] : 1;
+  const b = state.dice ? state.dice[1] : 1;
+  const idle = state.dice ? "" : " idle";
+  const total = state.dice ? a + b : "";
+  return `<div class="dice-stage${idle}" id="dice-stage">
+    <div class="dice-row">
+      <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
+      <div class="dice-total" id="dice-total">${total}</div>
+    </div>
+    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Waiting for a roll"}</p>
+  </div>`;
+}
+
+let lastDiceKey = "";
+function maybeAnimateDice() {
+  if (!state.dice) {
+    lastDiceKey = "";
+    return;
+  }
+  const key = `${state.dice[0]}-${state.dice[1]}-${state.log.length}-${state.players[state.currentIndex].position}`;
+  if (key === lastDiceKey) return;
+  lastDiceKey = key;
+  const stage = document.getElementById("dice-stage");
+  if (!stage) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+  stage.classList.add("tumbling");
+  window.setTimeout(() => stage.classList.remove("tumbling"), 700);
+}
+
+function focusPlayer() {
+  if (state.phase === "auction") {
+    const id = auctionActorId(state);
+    return state.players.find((p) => p.id === id) || current();
+  }
+  return current();
 }
 
 function renderPlayers() {
-  playersEl.innerHTML = state.players.map((p, i) => `
-    <button type="button" class="prow ${i === state.currentIndex && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
+  const focus = focusPlayer();
+  playersEl.innerHTML = state.players.map((p) => `
+    <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
       <span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>
       <span>${escapeAttr(p.name)}${p.bankrupt ? " · out" : ""}${p.inJail ? " · Jail" : ""}</span>
-      <span class="cash">${p.bankrupt ? "—" : money(p.cash)}</span>
+      <span class="cash ${cashFlash[p.id] || ""}">${p.bankrupt ? "—" : money(p.cash)}</span>
       <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
     </button>
   `).join("");
@@ -175,6 +449,26 @@ function renderPlayers() {
 
 function current() {
   return state.players[state.currentIndex];
+}
+
+function paymentLogHtml() {
+  if (!turnNotices.length) return "";
+  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${escapeAttr(line)}</li>`).join("")}</ul>`;
+}
+
+function tradeSideText(playerId, side) {
+  const name = state.players[playerId].name;
+  const bits = [];
+  if (side.cash) bits.push(money(side.cash));
+  for (const i of side.properties || []) bits.push(SPACES[i].name);
+  for (const c of side.cards || []) bits.push("Get Out of Jail Free");
+  return `${name} gives: ${bits.length ? bits.join(", ") : "nothing"}`;
+}
+
+function confirmButton(playerId, confirmed) {
+  const name = state.players[playerId].name;
+  if (confirmed) return `<button type="button" class="primary" disabled>${escapeAttr(name)} confirmed ✓</button>`;
+  return `<button type="button" class="primary" data-act="confirmTrade" data-player="${playerId}">${escapeAttr(name)} confirms</button>`;
 }
 
 function promptText() {
@@ -187,12 +481,17 @@ function promptText() {
   }
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
-    return `Auction: ${actor.name}, bid or pass. High bid ${money(state.auction.highBid)}.`;
+    const prop = SPACES[state.auction.spaceIndex].name;
+    return `Auction for ${prop}: ${actor.name}, bid or pass. High bid ${money(state.auction.highBid)}.`;
   }
   if (state.phase === "trade") return `Both players confirm this trade, or cancel.`;
   if (state.phase === "buy") return `${p.name}, buy ${SPACES[state.pending.spaceIndex].name} or decline so it goes to auction.`;
   if (state.phase === "card") return `${p.name} drew a card. Read it, then continue.`;
-  if (state.phase === "utilityRoll") return `Throw the dice. Rent is 10 times the roll.`;
+  if (state.phase === "utilityRoll") {
+    return state.pending?.tenTimes === false
+      ? "Throw the dice. Utility rent is based on this throw."
+      : "Throw the dice. Rent is 10 times the roll.";
+  }
   if (state.phase === "jail") return `${p.name} is in Jail. Pay $50, use a card, or roll for doubles.`;
   if (state.phase === "roll") return `Pass the iPad to ${p.name}. Roll the dice.`;
   if (state.phase === "manage") return `${p.name}, build, mortgage, or trade, then end the turn.`;
@@ -211,8 +510,9 @@ function renderActions() {
   }
   if (state.phase === "buy") {
     const price = SPACES[state.pending.spaceIndex].price;
-    bits.push(`<button type="button" class="primary" data-act="buy" ${p.cash < price ? "disabled" : ""}>Buy ${money(price)}</button>`);
-    bits.push(`<button type="button" data-act="declineBuy">Decline and auction</button>`);
+    if (p.cash >= price) bits.push(`<button type="button" class="primary" data-act="buy">Buy ${money(price)}</button>`);
+    else bits.push(`<button type="button" data-act="raiseBuy">Raise cash to buy</button>`);
+    bits.push(`<button type="button" data-act="declineBuy">Auction</button>`);
   }
   if (state.phase === "card") {
     const card = cardById(state.pending.cardId);
@@ -233,7 +533,7 @@ function renderActions() {
     const who = state.players.find((x) => x.id === d.debtorId);
     bits.push(`<button type="button" class="primary" data-act="payDebt" ${who.cash < d.amount ? "disabled" : ""}>Pay ${money(d.amount)}</button>`);
     bits.push(`<button type="button" data-act="raise">Sell or mortgage</button>`);
-    const canRaise = netWorthRaise(state, who.id) >= d.amount;
+    const canRaise = who.cash < d.amount && canRaiseCash(state, who.id);
     bits.push(`<button type="button" class="danger" data-act="bankrupt" ${canRaise ? "disabled" : ""}>Declare bankruptcy</button>`);
   }
   if (state.phase === "manage" || state.phase === "roll" || state.phase === "jail") {
@@ -243,8 +543,11 @@ function renderActions() {
     bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
   }
   if (state.phase === "trade") {
-    bits.push(`<button type="button" class="primary" data-act="confirmTrade" data-player="${state.trade.fromId}">${state.players[state.trade.fromId].name} confirms</button>`);
-    bits.push(`<button type="button" class="primary" data-act="confirmTrade" data-player="${state.trade.toId}">${state.players[state.trade.toId].name} confirms</button>`);
+    const t = state.trade;
+    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.fromId, t.give))}</p>`);
+    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.toId, t.want))}</p>`);
+    bits.push(confirmButton(t.fromId, t.confirmFrom));
+    bits.push(confirmButton(t.toId, t.confirmTo));
     bits.push(`<button type="button" data-act="cancelTrade">Cancel trade</button>`);
   }
   actionsEl.innerHTML = bits.join("");
@@ -257,35 +560,79 @@ function render() {
   }
   setupEl.hidden = true;
   gameEl.hidden = false;
-  const p = current();
+  const p = focusPlayer();
+  const bannerWho = state.phase === "gameover"
+    ? "Game over"
+    : state.phase === "auction"
+      ? `Auction: pass the iPad to ${escapeAttr(p.name)}`
+      : `Pass the iPad to ${escapeAttr(p.name)}`;
   bannerEl.innerHTML = `
     <span class="tok" style="background:${p.color};width:40px;height:40px">${tokenSvg(p.token)}</span>
     <div>
-      <div class="who">${state.phase === "gameover" ? "Game over" : `Pass the iPad to ${escapeAttr(p.name)}`}</div>
-      <div>${state.dice ? `Dice ${state.dice[0]} + ${state.dice[1]}` : "Waiting"}</div>
+      <div class="who">${bannerWho}</div>
+      <div>${state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
     </div>
     <div class="cash">${money(p.cash)}</div>
   `;
   bannerEl.style.boxShadow = `inset 0 -6px 0 ${p.color}`;
   renderBoard();
   renderPlayers();
-  promptEl.textContent = promptText();
+  promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
   renderActions();
   rulesFlag.textContent = state.settings.freeParkingPot
     ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot."
     : "Official rules: Free Parking does nothing.";
-  if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
+  if (moveAnim) {
+    overlayEl.hidden = true;
+  } else if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
+  else if (state.phase === "buy" && state.pending?.spaceIndex != null) showBuyDeed(state.pending.spaceIndex);
+  else if (overlayEl.dataset.buy) {
+    overlayEl.hidden = true;
+    overlayEl.innerHTML = "";
+    delete overlayEl.dataset.buy;
+  }
   if (state.phase === "gameover") showWinner();
+  paintLandingLabel();
+  fitBoard();
+}
+
+function showBuyDeed(index) {
+  const sp = SPACES[index];
+  const p = current();
+  const price = sp.price;
+  const canBuy = p.cash >= price;
+  overlayEl.hidden = false;
+  overlayEl.dataset.buy = "1";
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky" data-buy-deed="${index}">
+      <div class="sheet-body">
+        <h2>Title deed</h2>
+        <p>${escapeAttr(sp.name)} is unowned.</p>
+        <p>Printed price ${money(price)}. Your cash ${money(p.cash)}.</p>
+        ${canBuy ? "" : `<p>Not enough cash to buy. Raise cash by mortgaging or selling houses, or send it to auction.</p>`}
+      </div>
+      <div class="sheet-foot">
+        ${canBuy
+          ? `<button type="button" class="primary" data-act="buy">Buy ${money(price)}</button>`
+          : `<button type="button" data-act="raiseBuy">Raise cash</button>`}
+        <button type="button" data-act="declineBuy">Auction</button>
+      </div>
+    </div>
+  `;
 }
 
 function showCard(cardId) {
   const card = cardById(cardId);
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet" data-card="${card.deck}">
-      <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
-      <p>${escapeAttr(card.text)}</p>
-      <button type="button" class="primary" data-act="ackCard">Continue</button>
+    <div class="sheet sheet-sticky" data-card="${card.deck}">
+      <div class="sheet-body">
+        <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
+        <p>${escapeAttr(card.text)}</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" data-act="ackCard">Continue</button>
+      </div>
     </div>
   `;
 }
@@ -294,10 +641,14 @@ function showWinner() {
   const w = state.players.find((p) => p.id === state.winnerId);
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet winner">
-      <h2>${escapeAttr(w.name)} wins</h2>
-      <p>Last player left in the game.</p>
-      <button type="button" class="primary" id="winner-new">New game</button>
+    <div class="sheet sheet-sticky winner">
+      <div class="sheet-body">
+        <h2>${escapeAttr(w.name)} wins</h2>
+        <p>Last player left in the game.</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="winner-new">New game</button>
+      </div>
     </div>
   `;
 }
@@ -315,8 +666,14 @@ function showDeed(index) {
     if (sp.type === "street") {
       body += `<tr><td>Rent</td><td>${money(sp.rents[0])}</td></tr>`;
       body += `<tr><td>Rent with color set</td><td>${money(sp.rents[0] * 2)}</td></tr>`;
-      for (let h = 1; h <= 4; h++) body += `<tr><td>Rent with ${h} house${h > 1 ? "s" : ""}</td><td>${money(sp.rents[h])}</td></tr>`;
-      body += `<tr><td>Rent with hotel</td><td>${money(sp.rents[5])}</td></tr>`;
+      const currentRent = prop && !prop.mortgaged ? rentFor(state, index, 0) : null;
+      for (let h = 1; h <= 4; h++) {
+        const current = prop && prop.houses === h;
+        body += `<tr class="${current ? "current-rent" : ""}" ${current ? "data-current-rent=\"1\"" : ""}><td>Rent with ${h} house${h > 1 ? "s" : ""}${current ? " (current)" : ""}</td><td>${deedMoney(sp.rents[h])}</td></tr>`;
+      }
+      const hotelNow = prop && prop.houses === 5;
+      body += `<tr class="${hotelNow ? "current-rent" : ""}" ${hotelNow ? "data-current-rent=\"1\"" : ""}><td>Rent with hotel${hotelNow ? " (current)" : ""}</td><td>${deedMoney(sp.rents[5])}</td></tr>`;
+      void currentRent;
       body += `<tr><td>House / hotel cost</td><td>${money(sp.houseCost)}</td></tr>`;
     } else if (sp.type === "railroad") {
       body += `<tr><td>Rent, 1 railroad</td><td>${money(RULES.railroadRents[0])}</td></tr>`;
@@ -341,7 +698,7 @@ function showDeed(index) {
     body += `<p>${spaceBlurb(sp)}</p>`;
   }
   overlayEl.hidden = false;
-  overlayEl.innerHTML = `<div class="sheet"><h2>Title deed</h2>${body}<button type="button" class="primary" data-close="1">Close</button></div>`;
+  overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body"><h2>Title deed</h2>${body}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
 }
 
 function spaceBlurb(sp) {
@@ -377,7 +734,7 @@ function showHoldings(playerId) {
     html += `</div>`;
   }
   overlayEl.hidden = false;
-  overlayEl.innerHTML = `<div class="sheet"><h2>Holdings</h2>${html}<button type="button" class="primary" data-close="1">Close</button></div>`;
+  overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body"><h2>Holdings</h2>${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
 }
 
 function showManage() {
@@ -389,7 +746,9 @@ function showManage() {
     const sp = SPACES[idx];
     html += `<div class="hold-item"><span>${sp.name}</span><span>`;
     if (sp.type === "street") {
-      html += `<button type="button" data-build="${idx}" ${buildCheck(state, p.id, idx) ? "disabled" : ""}>Build</button> `;
+      html += state.props[idx].houses === 4
+        ? `<button type="button" data-hotel="${idx}">Hotel</button> `
+        : `<button type="button" data-build="${idx}" ${buildCheck(state, p.id, idx) ? "disabled" : ""}>Build</button> `;
       html += `<button type="button" data-sell="${idx}" ${sellCheck(state, p.id, idx) ? "disabled" : ""}>Sell</button> `;
     }
     if (state.props[idx].mortgaged) html += `<button type="button" data-unmortgage="${idx}">Unmortgage</button>`;
@@ -397,7 +756,7 @@ function showManage() {
     html += `</span></div>`;
   }
   overlayEl.hidden = false;
-  overlayEl.innerHTML = `<div class="sheet">${html}<button type="button" class="primary" data-close="1">Close</button></div>`;
+  overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body">${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
 }
 
 function showTrade() {
@@ -410,24 +769,29 @@ function showTrade() {
   const list = (playerId, key) => Object.keys(state.props).filter((i) => state.props[i].owner === playerId).map((i) => {
     const idx = Number(i);
     const on = tradeDraft[key].includes(idx);
-    return `<button type="button" data-trade-prop="${key}:${idx}" class="${on ? "primary" : ""}">${SPACES[idx].shortName}</button>`;
+    const group = SPACES[idx].group ? GROUPS[SPACES[idx].group] : null;
+    return `<button type="button" class="trade-prop${on ? " on" : ""}" data-trade-prop="${key}:${idx}" style="--strip:${group ? group.color : "#5d6d7e"}">${escapeAttr(SPACES[idx].name)}</button>`;
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet">
-      <h2>Trade</h2>
-      <p>${escapeAttr(from.name)} trades with</p>
-      <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
-      <p>${escapeAttr(from.name)} gives cash</p>
-      <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
-      <p>Properties</p>
-      <div class="token-picks">${list(from.id, "give")}</div>
-      <p>${escapeAttr(to.name)} gives cash</p>
-      <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
-      <p>Properties</p>
-      <div class="token-picks">${list(to.id, "want")}</div>
-      <button type="button" class="primary" id="offer-trade">Offer trade</button>
-      <button type="button" data-close="1">Cancel</button>
+    <div class="sheet sheet-sticky">
+      <div class="sheet-body">
+        <h2>Trade</h2>
+        <p>${escapeAttr(from.name)} trades with</p>
+        <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
+        <p>${escapeAttr(from.name)} gives cash</p>
+        <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
+        <p>Properties</p>
+        <div class="trade-props">${list(from.id, "give")}</div>
+        <p>${escapeAttr(to.name)} gives cash</p>
+        <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
+        <p>Properties</p>
+        <div class="trade-props">${list(to.id, "want")}</div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="offer-trade">Offer trade</button>
+        <button type="button" data-close="1">Cancel</button>
+      </div>
     </div>
   `;
 }
@@ -467,6 +831,10 @@ setupEl.addEventListener("input", (e) => {
 });
 
 boardEl.addEventListener("click", (e) => {
+  if (moveAnim) {
+    skipMove();
+    return;
+  }
   const space = e.target.closest("[data-space]");
   if (!space || !state) return;
   showDeed(Number(space.dataset.space));
@@ -483,6 +851,8 @@ overlayEl.addEventListener("click", (e) => {
   if (e.target === overlayEl || e.target.closest("[data-close]")) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
+    delete overlayEl.dataset.buy;
+    if (state?.phase === "buy") render();
     return;
   }
   if (e.target.closest("#winner-new")) {
@@ -526,6 +896,13 @@ overlayEl.addEventListener("click", (e) => {
     showManage();
     return;
   }
+  const hotel = e.target.closest("[data-hotel]");
+  if (hotel) {
+    const pid = state.debt ? state.debt.debtorId : current().id;
+    dispatch({ type: "buildHotel", playerId: pid, spaceIndex: Number(hotel.dataset.hotel) });
+    showManage();
+    return;
+  }
   const sell = e.target.closest("[data-sell]");
   if (sell) {
     const pid = state.debt ? state.debt.debtorId : current().id;
@@ -553,7 +930,7 @@ function onAction(e) {
   const btn = e.target.closest("[data-act]");
   if (!btn || !state) return;
   const act = btn.dataset.act;
-  if (act === "manage" || act === "raise") {
+  if (act === "manage" || act === "raise" || act === "raiseBuy") {
     showManage();
     return;
   }
@@ -584,17 +961,26 @@ function onAction(e) {
 function askNewGame() {
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet">
-      <h2>Start a new game?</h2>
-      <p>This clears the saved game on this iPad.</p>
-      <button type="button" class="danger" id="confirm-new">Yes, new game</button>
-      <button type="button" data-close="1">Keep playing</button>
+    <div class="sheet sheet-sticky" data-new-game="1">
+      <div class="sheet-body">
+        <h2>Start a new game?</h2>
+        <p>Start a new game? The current game will be lost.</p>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="cancel-new" data-close="1">Cancel</button>
+        <button type="button" class="danger" id="confirm-new">Start new game</button>
+      </div>
     </div>
   `;
+  overlayEl.querySelector("#cancel-new").focus();
   overlayEl.querySelector("#confirm-new").onclick = () => {
     localStorage.removeItem(SAVE_KEY);
     state = null;
+    landing = null;
+    turnNotices = [];
+    moveAnim = null;
     overlayEl.hidden = true;
+    overlayEl.innerHTML = "";
     render();
   };
 }
@@ -606,13 +992,43 @@ window.__landlord = {
   dispatch,
   load,
   saveKey: SAVE_KEY,
+  forceDice(pair) {
+    if (!state) return;
+    state.forcedDice = [pair];
+  },
+  skipMove,
+  isMoving: () => !!moveAnim,
+  notices: () => turnNotices.slice(),
+  redraw() {
+    if (state) render();
+  },
 };
 
+syncAppHeight();
+window.visualViewport?.addEventListener("resize", syncAppHeight);
+window.visualViewport?.addEventListener("scroll", syncAppHeight);
+window.addEventListener("resize", () => {
+  syncAppHeight();
+  fitBoard();
+});
+window.addEventListener("orientationchange", () => {
+  syncAppHeight();
+  fitBoard();
+});
+
+const savedRaw = localStorage.getItem(SAVE_KEY);
 const saved = load();
 if (saved && saved.phase !== "gameover") {
   state = saved;
 }
-render();
+try {
+  render();
+} catch {
+  if (savedRaw) backupRawSave(savedRaw);
+  state = null;
+  saveNotice = "The saved game could not be shown. A backup was kept.";
+  renderSetup();
+}
 
 if (!PREVIEW && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});

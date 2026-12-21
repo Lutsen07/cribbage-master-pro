@@ -26,7 +26,7 @@ import { noticesFromLog } from "./notices.js?v=polish";
 import { die3d } from "./dice3d.js?v=polish";
 import { pieceHtml } from "./pieces.js?v=polish";
 import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish";
-import { describeFx, playFx, hideShort } from "./fx.js?v=polish";
+import { describeFx, playFx, playShort, hideShort } from "./fx.js?v=polish";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -138,11 +138,12 @@ function renderSetup() {
   setupEl.innerHTML = `
     <div class="setup-scroll">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <p class="logo-kicker">A family board game</p>
       <h1>Landlord</h1>
       ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
       <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
-      <div class="setup-row" id="count-row">
-        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
+      <div class="setup-row count-row" id="count-row">
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n}</button>`).join("")}
       </div>
       ${setup.players.slice(0, setup.count).map((p, i) => `
         <div class="player-setup">
@@ -310,16 +311,16 @@ function syncAppHeight() {
 
 function fitBoard() {
   if (!state || gameEl.hidden) return;
-  const stage = document.getElementById("stage");
-  const size = Math.max(0, Math.floor(Math.min(stage.clientWidth, stage.clientHeight)));
-  boardEl.style.width = `${size}px`;
-  boardEl.style.height = `${size}px`;
+  boardEl.style.width = "100%";
+  boardEl.style.height = "100%";
   boardEl.style.setProperty("--space-font", "16px");
   const ui = document.getElementById("center-ui");
-  const inner = size * (9 / 11.7);
-  if (ui) {
-    ui.style.width = `${Math.floor(inner)}px`;
-    ui.style.height = `${Math.floor(inner)}px`;
+  const board = boardEl.getBoundingClientRect();
+  const side = boardEl.querySelector("[data-space='11']")?.getBoundingClientRect();
+  const top = boardEl.querySelector("[data-space='21']")?.getBoundingClientRect();
+  if (ui && side && top) {
+    ui.style.width = `${Math.max(0, Math.floor(board.width - side.width * 2))}px`;
+    ui.style.height = `${Math.max(0, Math.floor(board.height - top.height * 2))}px`;
   }
   fitSpaceText();
   fitRentLabels();
@@ -327,6 +328,26 @@ function fitBoard() {
 
 function spaceNameHtml(name) {
   return name.split(/\s+/).filter(Boolean).map((word) => `<span class="nw">${escapeAttr(word)}</span>`).join(" ");
+}
+
+function spaceGlyph(sp) {
+  const common = `class="glyph" viewBox="0 0 32 32" aria-hidden="true"`;
+  if (sp.type === "railroad") return `<svg ${common}><rect x="6" y="8" width="20" height="12" rx="2" fill="#2c3e50"/><rect x="9" y="11" width="6" height="5" fill="#f4efe4"/><rect x="17" y="11" width="6" height="5" fill="#f4efe4"/><circle cx="11" cy="23" r="3" fill="#1c1915"/><circle cx="21" cy="23" r="3" fill="#1c1915"/></svg>`;
+  if (sp.type === "utility" && sp.index === 12) return `<svg ${common}><path d="M18 3L8 18h7l-1 11 12-17h-7z" fill="#c9a227"/></svg>`;
+  if (sp.type === "utility") return `<svg ${common}><path d="M16 4c6 8 8 12 8 16a8 8 0 1 1-16 0c0-4 2-8 8-16z" fill="#3d7ea6"/></svg>`;
+  if (sp.type === "chance") return `<svg ${common}><circle cx="16" cy="16" r="12" fill="#c0392b"/><text x="16" y="21" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">?</text></svg>`;
+  if (sp.type === "chest") return `<svg ${common}><rect x="5" y="12" width="22" height="14" rx="2" fill="#8a5a2b"/><rect x="5" y="8" width="22" height="6" rx="2" fill="#c9a227"/><rect x="14" y="15" width="4" height="6" fill="#f4efe4"/></svg>`;
+  if (sp.type === "tax") return `<svg ${common}><rect x="8" y="4" width="16" height="24" rx="2" fill="#f4efe4" stroke="#1c1915"/><path d="M12 12h8M12 17h8M12 22h5" stroke="#1c1915" stroke-width="1.6"/></svg>`;
+  if (sp.type === "go") return `<svg ${common}><path d="M6 16h14" stroke="#1e8449" stroke-width="4"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
+  if (sp.type === "jail") return `<svg ${common}><rect x="6" y="6" width="20" height="20" rx="2" fill="none" stroke="#1c1915" stroke-width="2"/><path d="M12 6v20M20 6v20M6 12h20M6 20h20" stroke="#1c1915" stroke-width="1.6"/></svg>`;
+  if (sp.type === "parking") return `<svg ${common}><rect x="6" y="6" width="20" height="20" rx="4" fill="#1f6feb"/><text x="16" y="22" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">P</text></svg>`;
+  if (sp.type === "gotojail") return `<svg ${common}><path d="M8 8h16v16H8z" fill="none" stroke="#9b2226" stroke-width="2"/><path d="M11 16h10M16 11v10" stroke="#9b2226" stroke-width="2"/></svg>`;
+  return "";
+}
+
+function buildingMarks(houses) {
+  if (houses === 5) return `<span class="hotel" title="Hotel"><i></i></span>`;
+  return Array.from({ length: houses }, () => `<span class="house" title="House"><i></i></span>`).join("");
 }
 
 function fitSpaceText() {
@@ -365,20 +386,20 @@ function renderBoard() {
     const group = sp.group ? GROUPS[sp.group] : null;
     const here = state.players.filter((p) => !p.bankrupt && displayPosition(p) === i);
     const houses = prop?.houses || 0;
-    let marks = "";
-    if (houses === 5) marks = `<span class="hotel"></span>`;
-    else marks = Array.from({ length: houses }, () => `<span class="house"></span>`).join("");
+    const marks = buildingMarks(houses);
     const tile = boardTileLabel(state, i);
     const tileStyle = tile.color ? ` style="color:${tile.color}"` : "";
+    const corner = sp.type === "go" || sp.type === "jail" || sp.type === "parking" || sp.type === "gotojail";
     cells.push(`
-      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
+        ${spaceGlyph(sp)}
         <span class="nm">${spaceNameHtml(sp.shortName)}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens" data-count="${here.length}">${here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id))).join("")}</span>
-        <span class="own" style="border-color:${owner ? owner.color : "transparent"}"></span>
+        <span class="tokens" data-count="${here.length}">${here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("")}</span>
+        ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
     `);
   }
@@ -426,9 +447,9 @@ function diceHtml() {
   const idle = state.dice ? "" : " idle";
   const total = state.dice ? a + b : "";
   return `<div class="dice-stage${idle}" id="dice-stage">
-    <div class="dice-row">
+    <div class="dice-tray">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
-      <div class="dice-total" id="dice-total">${total}</div>
+      <div class="dice-total" id="dice-total">${total || "–"}</div>
     </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Waiting for a roll"}</p>
   </div>`;
@@ -1075,6 +1096,14 @@ window.__landlord = {
     if (state) render();
   },
   prefs: () => getPrefs(),
+  demo(kind) {
+    if (!state) return;
+    const a = state.players[0].name;
+    const b = state.players[1].name;
+    const lines = kind === "rent" ? [`${a} paid ${b} $50 rent for Baltic Avenue.`] : [];
+    playFx({ kind, sound: kind, lines, before: state, after: state }, false);
+    if (kind === "buy" || kind === "go" || kind === "tax" || kind === "jail" || kind === "win") playShort(kind, false);
+  },
   async measureFrames(ms = 1000) {
     const samples = [];
     let last = performance.now();

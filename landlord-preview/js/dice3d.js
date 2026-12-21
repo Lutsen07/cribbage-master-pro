@@ -14,10 +14,11 @@ function face(n) {
   return `<div class="face f${n}">${cells}</div>`;
 }
 
-/** CSS 3D die. data-value is the face toward the player. */
+/** Readable die face. data-value is the rolled number. */
 export function die3d(value) {
   const shown = value || 1;
-  return `<div class="die" data-value="${shown}" aria-label="Die showing ${shown}">
-    <div class="cube show-${shown}">${[1, 2, 3, 4, 5, 6].map(face).join("")}</div>
-  </div>`;
+  const on = new Set(PIP[shown] || []);
+  let cells = "";
+  for (let i = 0; i < 9; i++) cells += `<i class="pip${on.has(i) ? " dot" : ""}"></i>`;
+  return `<div class="die" data-value="${shown}" aria-label="Die showing ${shown}"><div class="die-face">${cells}</div></div>`;
 }

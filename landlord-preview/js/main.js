@@ -1038,10 +1038,19 @@ function confirmButton(playerId, confirmed) {
   return `<button type="button" class="primary" data-act="confirmTrade" data-player="${playerId}">${escapeAttr(name)} confirms</button>`;
 }
 
+function buildingLabel(space, houses) {
+  if (!space || space.type !== "street") return "";
+  if (houses === 5) return "Hotel";
+  if (houses === 1) return "1 house";
+  if (houses > 1) return `${houses} houses`;
+  return "No buildings";
+}
+
 function promptText() {
   if (moveAnim || tumbleTimer || pendingMove || performance.now() < tumbleUntil || cardHold || cardFlipPending()) return "Moving.";
   if (state.phase === "gameover") return `${state.players.find((p) => p.id === state.winnerId)?.name || "Someone"} wins.`;
   const p = current();
+  if (p.bankrupt && state.phase !== "auction") return `${p.name} is out. Tap End turn.`;
   if (state.phase === "debt") {
     const d = state.debt;
     const who = state.players.find((x) => x.id === d.debtorId);
@@ -1061,6 +1070,7 @@ function promptText() {
       : "Throw the dice. Rent is 10 times the roll.";
   }
   if (state.phase === "jail") return `${p.name} is in Jail. Pay $50, use a card, or roll for doubles.`;
+  if (state.phase === "roll" && state.extraRoll) return `${p.name} rolled doubles. Roll again.`;
   if (state.phase === "roll") return `Pass the iPad to ${p.name}. Roll the dice.`;
   if (state.phase === "manage") return `${p.name}, build, mortgage, or trade, then end the turn.`;
   return state.message || "";
@@ -1090,6 +1100,12 @@ function renderActions() {
     actionsEl.innerHTML = bits.join("");
     return;
   }
+  if (p.bankrupt && state.phase === "manage") {
+    bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
+    actionsEl.classList.remove("auction-live");
+    actionsEl.innerHTML = bits.join("");
+    return;
+  }
   if (state.phase === "roll") {
     bits.push(`<button type="button" class="primary icon-roll" data-act="roll">${btnIcon("dice")}Roll</button>`);
   }
@@ -1115,8 +1131,10 @@ function renderActions() {
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
     const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
+    const plus10 = state.auction.highBid + 10;
+    const plus50 = state.auction.highBid + 50;
     bits.push(`<button type="button" class="primary" data-act="bid" data-amount="${min}" ${actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>`);
-    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${min + 9}" ${actor.cash < min + 9 ? "disabled" : ""}>Bid ${money(min + 9)}</button><button type="button" data-act="auctionPass">Pass</button></div>`);
+    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${plus10}" ${actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button><button type="button" data-act="bid" data-amount="${plus50}" ${actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button><button type="button" data-act="auctionPass">Pass</button></div>`);
   }
   if (state.phase === "debt") {
     const d = state.debt;
@@ -1157,7 +1175,9 @@ function render() {
       ? `Auction: pass the iPad to ${escapeAttr(p.name)}`
       : state.phase === "trade"
         ? "Trade: both players confirm"
-        : `Pass the iPad to ${escapeAttr(p.name)}`;
+        : current().bankrupt
+          ? `${escapeAttr(current().name)} is out. Tap End turn.`
+          : `Pass the iPad to ${escapeAttr(p.name)}`;
   bannerEl.innerHTML = `
     <span class="tok" style="background:${p.color};width:40px;height:40px">${tokenSvg(p.token)}</span>
     <div>
@@ -1334,7 +1354,7 @@ function showDeed(index) {
     body += `<tr><td>Mortgage</td><td>${money(sp.mortgage)}</td></tr>`;
     body += `<tr><td>Owner</td><td>${owner ? escapeAttr(owner.name) : "Bank"}</td></tr>`;
     if (prop) {
-      body += `<tr><td>Buildings</td><td>${prop.houses === 5 ? "Hotel" : prop.houses + " houses"}</td></tr>`;
+      if (sp.type === "street") body += `<tr><td>Buildings</td><td>${buildingLabel(sp, prop.houses)}</td></tr>`;
       body += `<tr><td>Mortgaged</td><td>${prop.mortgaged ? "Yes" : "No"}</td></tr>`;
       if (owner && !prop.mortgaged) {
         if (sp.type === "utility" && state.phase === "utilityRoll") {
@@ -1388,7 +1408,7 @@ function showHoldings(playerId) {
     html += `<div class="hold-group"><h3><span class="swatch" style="background:${GROUPS[g].color}"></span>${GROUPS[g].name}</h3>`;
     for (const i of owned) {
       const prop = state.props[i];
-      const b = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses} houses` : "No buildings";
+      const b = buildingLabel(SPACES[i], prop.houses);
       html += `<div class="hold-item"><span>${SPACES[i].name}</span><span>${b}${prop.mortgaged ? ` <span class="tag mort">Mortgaged</span>` : ""}</span></div>`;
     }
     html += `</div>`;
@@ -1400,11 +1420,15 @@ function showHoldings(playerId) {
 function showManage() {
   const p = state.debt ? state.players.find((x) => x.id === state.debt.debtorId) : current();
   let html = `<h2>${escapeAttr(p.name)}: build or mortgage</h2>`;
+  let any = false;
   for (const i of Object.keys(state.props)) {
     const idx = Number(i);
     if (state.props[idx].owner !== p.id) continue;
+    any = true;
     const sp = SPACES[idx];
-    html += `<div class="hold-item"><span>${sp.name}</span><span>`;
+    const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
+    const count = buildingLabel(sp, state.props[idx].houses);
+    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${sp.name}${count ? `<small>${count}</small>` : ""}</span><span>`;
     if (sp.type === "street") {
       html += state.props[idx].houses === 4
         ? `<button type="button" data-hotel="${idx}">Hotel</button> `
@@ -1415,6 +1439,7 @@ function showManage() {
     else html += `<button type="button" data-mortgage="${idx}">Mortgage</button>`;
     html += `</span></div>`;
   }
+  if (!any) html += `<p class="owned-empty-sheet">No properties yet</p>`;
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body">${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
 }

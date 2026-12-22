@@ -348,7 +348,7 @@
 .center-ui .badge:empty { display: none; }
 .center-meta { display: flex; gap: 6px; align-items: center; }
 .center-meta .rules-flag { flex: 1; margin: 0; font-size: 12px; color: #f4efe4; }
-.center-meta button { min-height: 40px; background: #efe6d4; color: #1c1915; }
+.center-meta button { min-height: 44px; min-width: 44px; background: #efe6d4; color: #1c1915; }
 .piece {
   width: 65%;
   aspect-ratio: 1;
@@ -468,10 +468,10 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   background: transparent;
 }
 .short-layer[data-kind="jail"] .short-stage {
-  width: min(520px, 56vw);
+  width: min(380px, 36vw);
   min-height: 0;
   display: grid;
-  grid-template-columns: 22vh 1fr;
+  grid-template-columns: 16vh 1fr;
   align-items: end;
   padding: 0;
 }
@@ -501,21 +501,21 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   100% { transform: translate(18%, -118%) scale(1) rotate(0deg); opacity: 1; }
 }
 .short-stage {
-  width: min(560px, 62vw);
+  width: min(380px, 36vw);
   min-height: 0;
   display: grid;
-  grid-template-columns: 24vh 1fr;
+  grid-template-columns: 16vh 1fr;
   align-items: end;
-  gap: 12px;
+  gap: 10px;
   background: transparent;
   border: 0;
   padding: 0;
   position: relative;
-  margin-bottom: 12vh;
+  margin-bottom: 10vh;
   pointer-events: none;
 }
 .scene-set {
-  position: relative; width: 24vh; height: 28vh; display: block;
+  position: relative; width: 16vh; height: 18vh; display: block;
   border-radius: 18px 18px 8px 8px;
   overflow: hidden;
   box-shadow: inset 0 -28px 0 rgba(0,0,0,0.18), 0 12px 0 rgba(0,0,0,0.18);
@@ -530,7 +530,7 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .scene-bg-build, .scene-bg-hotel { background: linear-gradient(180deg, #e7f0d8, #7ea06a); }
 .scene-bg-mortgage, .scene-bg-auction { background: linear-gradient(180deg, #e4e0f0, #7a86a8); }
 .scene-bg-bust { background: linear-gradient(180deg, #eadfce, #8a7560); }
-.short-stage .cast { width: 22vh; height: 26vh; display: block; }
+.short-stage .cast { width: 14vh; height: 16vh; display: block; }
 .short-stage .cast svg { width: 100%; height: 100%; }
 .scene-caption {
   align-self: end;
@@ -550,8 +550,8 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   animation: caption-in 0.45s cubic-bezier(.2,.85,.25,1);
 }
 @keyframes caption-in { from { transform: translateY(18px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.scene-caption strong { font-size: 26px; letter-spacing: 0.04em; }
-.scene-caption span { font-size: 20px; }
+.scene-caption strong { font-size: 20px; letter-spacing: 0.04em; }
+.scene-caption span { font-size: 16px; }
 .scene-caption em { font-style: normal; font-size: 13px; color: #e9c46a; }
 .short-stage.enter { animation: short-in 0.35s cubic-bezier(.2,.85,.25,1); }
 @keyframes short-in { from { transform: translateY(28px) scale(0.94); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -740,7 +740,7 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .token-hero svg { width: 58px; height: 58px; }
 .player-card-body { min-width: 0; display: grid; gap: 4px; }
 .player-card input {
-  min-height: 36px;
+  min-height: 44px;
   border: 0;
   border-radius: 10px;
   padding: 4px 10px;
@@ -748,19 +748,19 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   color: #1c1915;
   font-weight: 800;
 }
-.title-screen .token-picks { display: flex; flex-wrap: nowrap; gap: 4px; }
+.title-screen .token-picks { display: flex; flex-wrap: wrap; gap: 4px; }
 .title-screen .token-picks button {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  min-height: 32px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 2px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--pc, #fff) 28%, #fff);
 }
 .title-screen .token-picks svg { width: 24px; height: 24px; }
 .title-screen .token-picks button.on { outline: 2px solid #e9c46a; }
-.setup-bar { width: 100%; display: flex; justify-content: center; gap: 10px; padding: 4px 0 0; background: transparent; }
+.setup-bar { width: 100%; display: flex; justify-content: center; gap: 10px; padding: 4px 0 0; background: transparent; flex: 0 0 auto; }
 .setup-bar .primary, .start-glow {
   min-height: 56px;
   min-width: min(420px, 80%);
@@ -1120,11 +1120,21 @@ body.fewer-motion .fx-layer, body.fewer-motion .short-layer, body.fewer-motion .
   .setup h1, .setup h1.logo-shine { font-size: 32px; }
   .cast-mini svg { width: 96px; height: 132px; }
   .cast-line { gap: 16px; }
-  .count-row button { min-height: 40px; min-width: 56px; font-size: 20px; }
+  .count-row button { min-height: 44px; min-width: 56px; font-size: 20px; }
   .player-card { min-height: 72px; grid-template-columns: 8px 56px minmax(0, 1fr); }
   .token-hero { width: 56px; height: 56px; }
   .token-hero svg { width: 44px; height: 44px; }
-  .title-screen .token-picks button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; }
+  .title-screen .token-picks button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   .title-screen .token-picks svg { width: 20px; height: 20px; }
   .setup-bar .primary { min-height: 48px; font-size: 20px; }
+}
+@media (orientation: landscape) and (max-height: 700px) {
+  .setup h1, .setup h1.logo-shine { font-size: 26px; }
+  .cast-mini svg { width: 52px; height: 70px; }
+  .cast-line { gap: 10px; }
+  .cast-mini { font-size: 11px; }
+  .player-card { min-height: 0; }
+  .player-card input { min-height: 44px; }
+  .title-screen { gap: 3px; justify-content: flex-start; padding-top: 2px; }
+  .setup-bar .primary { min-height: 44px; }
 }

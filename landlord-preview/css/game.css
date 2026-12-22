@@ -315,8 +315,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: hidden;
-  flex: 0 1 auto;
+  overflow: visible;
+  flex: 0 0 auto;
   min-height: 0;
 }
 .prow {
@@ -364,7 +364,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   font-size: 17px;
   font-weight: 700;
 }
-.trade-summary { margin: 0; font-size: 16px; font-weight: 700; }
+.trade-summary { margin: 0; font-size: 16px; font-weight: 700; color: #f4efe4; }
 .trade-props { display: flex; flex-wrap: wrap; gap: 8px; }
 .trade-prop {
   flex: 1 1 calc(50% - 8px);

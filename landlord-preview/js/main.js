@@ -1155,12 +1155,14 @@ function render() {
     ? "Game over"
     : state.phase === "auction"
       ? `Auction: pass the iPad to ${escapeAttr(p.name)}`
-      : `Pass the iPad to ${escapeAttr(p.name)}`;
+      : state.phase === "trade"
+        ? "Trade: both players confirm"
+        : `Pass the iPad to ${escapeAttr(p.name)}`;
   bannerEl.innerHTML = `
     <span class="tok" style="background:${p.color};width:40px;height:40px">${tokenSvg(p.token)}</span>
     <div>
       <div class="who">${bannerWho}</div>
-      <div>${state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
+      <div>${state.phase === "trade" ? "Both players must confirm" : state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
     </div>
     <div class="cash">${shownCash(p)}</div>
   `;

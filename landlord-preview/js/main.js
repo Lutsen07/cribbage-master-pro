@@ -616,8 +616,33 @@ function refreshOwnedNames() {
   for (const btn of document.querySelectorAll(".mini-deed[data-space-jump]")) {
     const sp = SPACES[Number(btn.dataset.spaceJump)];
     const label = btn.querySelector("b");
-    if (sp && label) label.textContent = uiName(sp);
+    if (sp && label) label.innerHTML = spaceNameHtml(uiName(sp));
   }
+  fitWholeWords();
+}
+
+function fitWholeWords() {
+  const nodes = [
+    ...document.querySelectorAll(".mini-deed b, .hold-item > span:first-child, .manage-name, .trade-prop, .pay-log li"),
+  ];
+  for (const el of nodes) {
+    el.style.letterSpacing = "";
+    let size = parseFloat(getComputedStyle(el).fontSize) || 13;
+    const max = size;
+    el.style.fontSize = `${max}px`;
+    let guard = 0;
+    while (guard++ < 16 && !wholeWordsFit(el) && size > 10) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+function wholeWordsFit(el) {
+  const words = [...el.querySelectorAll(".nw")];
+  if (!words.length) return el.scrollWidth <= el.clientWidth + 0.5;
+  const limit = el.clientWidth || 40;
+  return words.every((word) => word.getBoundingClientRect().width <= limit + 0.5);
 }
 
 function tokenSizeFor() {
@@ -1162,7 +1187,7 @@ function renderPlayers() {
         const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
         const prop = state.props[i];
         const mark = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses}h` : prop.mortgaged ? "Mort" : money(sp.price);
-        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${escapeAttr(uiName(sp))}</b><em>${mark}</em></button>`;
+        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${spaceNameHtml(uiName(sp))}</b><em>${mark}</em></button>`;
       }).join("")
       : `<span class="owned-empty">No properties yet</span>`;
     strip.hidden = owned.length === 0;
@@ -1178,7 +1203,7 @@ function current() {
 
 function paymentLogHtml() {
   if (!turnNotices.length) return "";
-  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${escapeAttr(line)}</li>`).join("")}</ul>`;
+  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${spaceNameHtml(line)}</li>`).join("")}</ul>`;
 }
 
 function tradeSideText(playerId, side) {
@@ -1345,7 +1370,8 @@ function render() {
   bannerEl.style.boxShadow = `inset 0 -6px 0 ${p.color}`;
   renderBoard();
   renderPlayers();
-  promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
+  promptEl.innerHTML = `${paymentLogHtml()}<div>${spaceNameHtml(promptText())}</div>`;
+  fitWholeWords();
   renderActions();
   const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || !!document.querySelector(".dice-stage.tumbling");
   const fxBusy = boardFxBusy();
@@ -1624,12 +1650,13 @@ function showHoldings(playerId) {
     for (const i of owned) {
       const prop = state.props[i];
       const b = buildingLabel(SPACES[i], prop.houses);
-      html += `<div class="hold-item"><span>${SPACES[i].name}</span><span>${b}${prop.mortgaged ? ` <span class="tag mort">Mortgaged</span>` : ""}</span></div>`;
+      html += `<div class="hold-item"><span>${spaceNameHtml(SPACES[i].name)}</span><span>${b}${prop.mortgaged ? ` <span class="tag mort">Mortgaged</span>` : ""}</span></div>`;
     }
     html += `</div>`;
   }
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body"><h2>Holdings</h2>${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
+  fitWholeWords();
 }
 
 function showManage() {
@@ -1643,7 +1670,7 @@ function showManage() {
     const sp = SPACES[idx];
     const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
     const count = buildingLabel(sp, state.props[idx].houses);
-    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${sp.name}${count ? `<small>${count}</small>` : ""}</span><span>`;
+    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
     if (sp.type === "street") {
       html += state.props[idx].houses === 4
         ? `<button type="button" data-hotel="${idx}">Hotel</button> `
@@ -1657,6 +1684,7 @@ function showManage() {
   if (!any) html += `<p class="owned-empty-sheet">No properties yet</p>`;
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body">${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
+  fitWholeWords();
 }
 
 function showTrade() {
@@ -1670,7 +1698,7 @@ function showTrade() {
     const idx = Number(i);
     const on = tradeDraft[key].includes(idx);
     const group = SPACES[idx].group ? GROUPS[SPACES[idx].group] : null;
-    return `<button type="button" class="trade-prop${on ? " on" : ""}" data-trade-prop="${key}:${idx}" style="--strip:${group ? group.color : "#5d6d7e"}">${escapeAttr(SPACES[idx].name)}</button>`;
+    return `<button type="button" class="trade-prop${on ? " on" : ""}" data-trade-prop="${key}:${idx}" style="--strip:${group ? group.color : "#5d6d7e"}">${spaceNameHtml(SPACES[idx].name)}</button>`;
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
@@ -1694,6 +1722,7 @@ function showTrade() {
       </div>
     </div>
   `;
+  fitWholeWords();
 }
 
 setupEl.addEventListener("click", (e) => {

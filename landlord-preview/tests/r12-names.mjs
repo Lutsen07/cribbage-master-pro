@@ -1,9 +1,49 @@
 import { webkit } from "/tmp/pw/node_modules/playwright/index.mjs";
 
 const url = process.env.LANDLORD_URL || "http://127.0.0.1:8765/landlord-preview/";
-const sizes = [[1024, 768], [1133, 670], [1180, 746], [1180, 820], [1376, 958]];
+const sizes = [[1024, 768], [1112, 834], [1180, 820], [1210, 834], [1366, 1024], [1133, 670], [1180, 746], [1376, 958]];
 const banned = [/Tenn\./, /Conn\./, /Medit\./, /Gdns/, /\bN\./, /Penn\./, /\bAve\b/];
 const browser = await webkit.launch();
+
+function midWordBreaks() {
+  const bad = [];
+  const roots = [
+    ...document.querySelectorAll(".mini-deed b, .hold-item, .manage-name, .trade-prop, .pay-log, #prompt, .land-label, .space .nm, .sheet"),
+  ];
+  for (const root of roots) {
+    const cs = getComputedStyle(root);
+    if (cs.wordBreak !== "normal" && cs.wordBreak !== "keep-all") {
+      bad.push({ text: root.textContent.trim().slice(0, 40), reason: "word-break " + cs.wordBreak });
+    }
+    if (cs.overflowWrap !== "normal" && cs.overflowWrap !== "break-word") {
+      // overflow-wrap break-word can still split a long word; treat it as a failure for name surfaces
+    }
+    if ((root.matches(".mini-deed b, .hold-item, .manage-name, .trade-prop, .pay-log, #prompt") || root.closest(".mini-deed, .sheet, .pay-log")) && cs.overflowWrap !== "normal") {
+      bad.push({ text: root.textContent.trim().slice(0, 40), reason: "overflow-wrap " + cs.overflowWrap });
+    }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const text = node.textContent;
+      const re = /\S+/g;
+      let match = re.exec(text);
+      while (match) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
+        const tops = new Set(rects.map((r) => Math.round(r.top)));
+        if (tops.size > 1) bad.push({ word: match[0], text: text.trim().slice(0, 48), reason: "mid-word wrap" });
+        match = re.exec(text);
+      }
+      node = walker.nextNode();
+    }
+    if (root.matches(".mini-deed b") && root.scrollWidth > root.clientWidth + 0.5) {
+      bad.push({ text: root.textContent.trim(), reason: "scrollWidth", sw: root.scrollWidth, cw: root.clientWidth });
+    }
+  }
+  return bad;
+}
 
 for (const [width, height] of sizes) {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: true });
@@ -61,23 +101,35 @@ for (const [width, height] of sizes) {
   if (!board.flag || board.flag.w < 13 || board.flag.h < 19) throw new Error(`${width}x${height} flag small ${JSON.stringify(board.flag)}`);
   if (board.deeds.some((name) => banned.some((re) => re.test(name)))) throw new Error(`${width}x${height} mini-deed abbreviations ${board.deeds.join(", ")}`);
   if (!board.deeds.some((name) => /Mediterranean/.test(name))) throw new Error(`${width}x${height} mini-deed missing Mediterranean ${board.deeds.join(", ")}`);
+  if (!board.deeds.some((name) => /Connecticut/.test(name))) throw new Error(`${width}x${height} mini-deed missing Connecticut ${board.deeds.join(", ")}`);
+  if (!board.deeds.some((name) => /Pennsylvania/.test(name))) throw new Error(`${width}x${height} mini-deed missing Pennsylvania ${board.deeds.join(", ")}`);
+  if (!board.deeds.some((name) => /North Carolina/.test(name))) throw new Error(`${width}x${height} mini-deed missing North Carolina ${board.deeds.join(", ")}`);
+
+  let breaks = await page.evaluate(midWordBreaks);
+  if (breaks.length) throw new Error(`${width}x${height} mid-word on board ${JSON.stringify(breaks.slice(0, 8))}`);
 
   await page.click("[data-player='0']");
   await page.waitForSelector(".sheet");
   const holdings = await page.locator(".sheet").innerText();
   if (banned.some((re) => re.test(holdings))) throw new Error(`${width}x${height} holdings abbreviations ${holdings}`);
+  breaks = await page.evaluate(midWordBreaks);
+  if (breaks.length) throw new Error(`${width}x${height} mid-word in holdings ${JSON.stringify(breaks.slice(0, 8))}`);
   await page.click("[data-close]");
 
   await page.click('[data-act="manage"]');
   await page.waitForSelector(".sheet");
   const manage = await page.locator(".sheet").innerText();
   if (banned.some((re) => re.test(manage))) throw new Error(`${width}x${height} manage abbreviations ${manage}`);
+  breaks = await page.evaluate(midWordBreaks);
+  if (breaks.length) throw new Error(`${width}x${height} mid-word in manage ${JSON.stringify(breaks.slice(0, 8))}`);
   await page.click("[data-close]");
 
   await page.click('[data-act="trade"]');
   await page.waitForSelector(".sheet");
   const trade = await page.locator(".sheet").innerText();
   if (banned.some((re) => re.test(trade))) throw new Error(`${width}x${height} trade abbreviations ${trade}`);
+  breaks = await page.evaluate(midWordBreaks);
+  if (breaks.length) throw new Error(`${width}x${height} mid-word in trade ${JSON.stringify(breaks.slice(0, 8))}`);
   await page.click("[data-close]");
 
   const whole = await page.evaluate(() => document.body.innerText);

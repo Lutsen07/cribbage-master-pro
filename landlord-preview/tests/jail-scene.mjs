@@ -36,17 +36,20 @@ await page.waitForTimeout(900);
 const jail = await page.evaluate(() => {
   const board = document.getElementById("board").getBoundingClientRect();
   const corner = document.querySelector('[data-space="10"]').getBoundingClientRect();
-  const walker = document.querySelector(".jail-walker")?.getBoundingClientRect();
+  const walker = document.querySelector(".jail-scene .cast")?.getBoundingClientRect();
+  const caption = document.getElementById("skip-short")?.getBoundingClientRect();
   return {
     short: !document.getElementById("short-layer")?.hidden,
     kind: document.getElementById("short-layer")?.dataset.kind,
     bars: document.querySelectorAll(".fx-bars i").length,
     jailCam: document.body.classList.contains("jail-cam"),
-    juniper: !!document.querySelector(".jail-walker .cast"),
+    juniper: !!document.querySelector(".jail-scene .cast"),
     lantern: !!document.querySelector(".lantern-arm"),
     skip: !!document.getElementById("skip-short"),
     cornerVisible: corner.left >= -2 && corner.bottom <= innerHeight + 2 && corner.top >= 0,
     walkerOnScreen: !!(walker && walker.left >= -8 && walker.right <= innerWidth + 8 && walker.bottom <= innerHeight + 8),
+    coversCorner: !!(walker && !(walker.right < corner.left || walker.left > corner.right || walker.bottom < corner.top || walker.top > corner.bottom)),
+    captionOnScreen: !!(caption && caption.left >= 0 && caption.right <= innerWidth && caption.bottom <= innerHeight),
     boardShift: getComputedStyle(document.getElementById("board")).transform,
     scrollX: document.documentElement.scrollWidth - innerWidth,
     scrollY: document.documentElement.scrollHeight - innerHeight,
@@ -59,6 +62,8 @@ if (jail.bars < 5) throw new Error("jail bars missing " + JSON.stringify(jail));
 if (!jail.jailCam || !jail.juniper || !jail.lantern || !jail.skip) throw new Error("jail scene incomplete " + JSON.stringify(jail));
 if (!jail.cornerVisible) throw new Error("jail corner clipped " + JSON.stringify(jail));
 if (!jail.walkerOnScreen) throw new Error("Juniper off screen " + JSON.stringify(jail));
+if (jail.coversCorner) throw new Error("jail short covers the Jail corner " + JSON.stringify(jail));
+if (!jail.captionOnScreen) throw new Error("jail caption off screen " + JSON.stringify(jail));
 if (jail.scrollX > 1 || jail.scrollY > 1) throw new Error("jail cam caused scroll " + JSON.stringify(jail));
 
 await page.click("#skip-short");

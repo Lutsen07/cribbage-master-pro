@@ -750,7 +750,7 @@ function doBuildHotel(state, playerId, spaceIndex) {
   if (!groupOwnedBy(state, sp.group, playerId)) throw new Error("You need the whole color set to build.");
   if (groupHasMortgage(state, sp.group)) throw new Error("Unmortgage every street in this set before building.");
   const members = GROUP_MEMBERS[sp.group];
-  if (!members.every((i) => state.props[i].houses === RULES.housesBeforeHotel)) {
+  if (!members.every((i) => state.props[i].houses >= RULES.housesBeforeHotel)) {
     throw new Error("Every street in the set needs 4 houses before a hotel.");
   }
   if (prop.houses !== RULES.housesBeforeHotel) throw new Error("That street needs 4 houses before a hotel.");

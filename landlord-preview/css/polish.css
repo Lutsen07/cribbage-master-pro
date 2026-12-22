@@ -365,9 +365,10 @@
 }
 .center-ui .prompt {
   min-height: 0;
-  max-height: 64px;
-  overflow: hidden;
+  max-height: 96px;
+  overflow: visible;
   font-size: 15px;
+  line-height: 1.25;
   padding: 8px 10px;
   border-radius: 14px;
   background: rgba(247,241,230,0.94);

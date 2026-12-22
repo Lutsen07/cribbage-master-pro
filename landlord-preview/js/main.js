@@ -1387,7 +1387,7 @@ function render() {
   bannerEl.style.boxShadow = `inset 0 -6px 0 ${p.color}`;
   renderBoard();
   renderPlayers();
-  promptEl.innerHTML = `${paymentLogHtml()}<div>${spaceNameHtml(promptText())}</div>`;
+  promptEl.innerHTML = `<div>${spaceNameHtml(promptText())}</div>`;
   fitWholeWords();
   renderActions();
   const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || !!document.querySelector(".dice-stage.tumbling");

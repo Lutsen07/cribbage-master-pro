@@ -25,6 +25,11 @@ if (start.land && start.prompt && start.land.includes(start.prompt)) throw new E
 if (start.settingsInActions) throw new Error("settings still in action column");
 if (!start.settings || start.settings.width < 44 || start.settings.height < 44) throw new Error("settings tap target " + JSON.stringify(start.settings));
 if (start.wordmark || !start.plate) throw new Error("center art missing " + JSON.stringify(start));
+const promptBox = await page.evaluate(() => {
+  const el = document.getElementById("prompt");
+  return { scroll: el.scrollHeight, client: el.clientHeight, text: el.textContent.trim() };
+});
+if (promptBox.scroll > promptBox.client) throw new Error("prompt clipped " + JSON.stringify(promptBox));
 
 await page.evaluate(() => {
   const api = window.__landlord;

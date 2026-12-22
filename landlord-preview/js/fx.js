@@ -296,32 +296,23 @@ export function playShort(kind, fewer, epoch = shortEpoch) {
   host.dataset.kind = kind;
   if (jail) {
     document.body.classList.add("jail-cam");
-    const jailAt = jailPoint();
-    host.innerHTML = `<button type="button" class="short-stage enter jail-scene" id="skip-short">
-      <span class="jail-walker" style="--jx:${Math.round(jailAt.x)}px; --jy:${Math.round(jailAt.y)}px">
+    host.innerHTML = `<div class="short-stage enter jail-scene">
+      <span class="scene-set scene-bg-jail">
+        <span class="scene-floor" aria-hidden="true"></span>
         <span class="cast" data-mood="${spec.mood}">${castSvg(spec.who, spec.mood)}</span>
       </span>
-      <span class="scene-caption"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></span>
-    </button>`;
+      <button type="button" class="scene-caption" id="skip-short"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></button>
+    </div>`;
     dropJailBars(false, 4600);
-    const walker = host.querySelector(".jail-walker");
-    const followWalker = () => {
-      if (!walker?.isConnected) return;
-      const at = jailPoint();
-      walker.style.setProperty("--jx", `${Math.round(at.x)}px`);
-      walker.style.setProperty("--jy", `${Math.round(at.y)}px`);
-      requestAnimationFrame(followWalker);
-    };
-    requestAnimationFrame(followWalker);
   } else {
-    host.innerHTML = `<button type="button" class="short-stage enter scene scene-${kind}" id="skip-short">
+    host.innerHTML = `<div class="short-stage enter scene scene-${kind}">
       <span class="scene-set scene-bg-${kind}">
         <span class="scene-floor" aria-hidden="true"></span>
         <span class="cast" data-mood="${spec.mood}">${castSvg(spec.who, spec.mood)}</span>
         <span class="scene-prop prop-${kind}" aria-hidden="true"></span>
       </span>
-      <span class="scene-caption"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></span>
-    </button>`;
+      <button type="button" class="scene-caption" id="skip-short"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></button>
+    </div>`;
   }
   window.clearTimeout(shortTimer);
   shortTimer = window.setTimeout(hideShort, jail ? 4600 : 3400);

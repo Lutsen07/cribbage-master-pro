@@ -784,10 +784,10 @@ function spaceGlyph(sp) {
   if (sp.type === "chance") return `<svg ${common}><circle cx="16" cy="16" r="12" fill="#c0392b"/><text x="16" y="21" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">?</text></svg>`;
   if (sp.type === "chest") return `<svg ${common}><rect x="5" y="12" width="22" height="14" rx="2" fill="#8a5a2b"/><rect x="5" y="8" width="22" height="6" rx="2" fill="#c9a227"/><rect x="14" y="15" width="4" height="6" fill="#f4efe4"/></svg>`;
   if (sp.type === "tax") return `<svg ${common}><rect x="8" y="4" width="16" height="24" rx="2" fill="#f4efe4" stroke="#1c1915"/><path d="M12 12h8M12 17h8M12 22h5" stroke="#1c1915" stroke-width="1.6"/></svg>`;
-  if (sp.type === "go") return `<svg ${common}><path d="M6 16h14" stroke="#1e8449" stroke-width="4"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
-  if (sp.type === "jail") return `<svg ${common}><rect x="6" y="6" width="20" height="20" rx="2" fill="none" stroke="#1c1915" stroke-width="2"/><path d="M12 6v20M20 6v20M6 12h20M6 20h20" stroke="#1c1915" stroke-width="1.6"/></svg>`;
-  if (sp.type === "parking") return `<svg ${common}><rect x="6" y="6" width="20" height="20" rx="4" fill="#1f6feb"/><text x="16" y="22" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">P</text></svg>`;
-  if (sp.type === "gotojail") return `<svg ${common}><path d="M8 8h16v16H8z" fill="none" stroke="#9b2226" stroke-width="2"/><path d="M11 16h10M16 11v10" stroke="#9b2226" stroke-width="2"/></svg>`;
+  if (sp.type === "go") return `<svg ${common}><circle cx="16" cy="16" r="13" fill="#e7f6d8"/><path d="M6 16h12" stroke="#1e8449" stroke-width="3.2" stroke-linecap="round"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
+  if (sp.type === "jail") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="3" fill="#efe6d4" stroke="#1c1915" stroke-width="1.8"/><path d="M11 5v22M16 5v22M21 5v22M5 12h22M5 20h22" stroke="#1c1915" stroke-width="1.5"/></svg>`;
+  if (sp.type === "parking") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="5" fill="#1f6feb"/><path d="M12 23V9h6a4 4 0 0 1 0 8h-6" fill="none" stroke="#fff" stroke-width="2.2"/></svg>`;
+  if (sp.type === "gotojail") return `<svg ${common}><rect x="6" y="7" width="20" height="18" rx="2" fill="#f8d7d2" stroke="#9b2226" stroke-width="1.8"/><path d="M11 7v18M16 7v18M21 7v18" stroke="#9b2226" stroke-width="1.5"/><path d="M8 16h16" stroke="#9b2226" stroke-width="1.5"/></svg>`;
   return "";
 }
 

@@ -473,8 +473,8 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   position: fixed;
   left: var(--jx, 80px);
   top: var(--jy, 80%);
-  width: min(28vh, 196px);
-  height: min(38vh, 260px);
+  width: min(34vh, 228px);
+  height: min(46vh, 308px);
   pointer-events: none;
   animation: juniper-walk 2.2s cubic-bezier(.2,.8,.2,1) forwards;
 }
@@ -488,9 +488,9 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   max-width: 280px;
 }
 @keyframes juniper-walk {
-  0% { transform: translate(46vw, -34vh) scale(0.62) rotate(-10deg); opacity: 0; }
+  0% { transform: translate(26vw, -42vh) scale(0.7) rotate(-8deg); opacity: 0; }
   18% { opacity: 1; }
-  100% { transform: translate(-42%, -118%) scale(1) rotate(0deg); opacity: 1; }
+  100% { transform: translate(18%, -118%) scale(1) rotate(0deg); opacity: 1; }
 }
 .short-stage {
   width: min(720px, 92vw);
@@ -949,14 +949,24 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .fx-flip.revealed .fx-flip-back { opacity: 0; }
 .fx-flip.revealed .fx-flip-front { opacity: 1; }
 .fx-bars {
-  width: 148px; height: 132px; display: flex; justify-content: space-around; align-items: stretch;
+  width: 168px; height: 148px; display: flex; justify-content: space-around; align-items: stretch;
   transform: translate(-50%, -50%);
   z-index: 21;
+  padding: 6px 8px 4px;
+  border: 3px solid #1c1915;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(28,25,21,0.08), rgba(28,25,21,0.22));
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12);
 }
-.fx-bars i { width: 9px; background: linear-gradient(#4a433a, #1c1915); border-radius: 2px; box-shadow: 2px 0 0 rgba(255,255,255,0.12); animation: bars-down 0.55s cubic-bezier(.2,.9,.2,1) both; }
-.fx-bars.lift i { animation-name: bars-up; }
-@keyframes bars-down { from { transform: translateY(-40px); } to { transform: none; } }
-@keyframes bars-up { from { transform: none; } to { transform: translateY(-46px); } }
+.fx-bars i { width: 11px; background: linear-gradient(#6a6258, #1c1915); border-radius: 2px; box-shadow: 2px 0 0 rgba(255,255,255,0.16); animation: bars-down 0.62s cubic-bezier(.2,.9,.2,1) both; }
+.fx-bars i:nth-child(2) { animation-delay: 40ms; }
+.fx-bars i:nth-child(3) { animation-delay: 80ms; }
+.fx-bars i:nth-child(4) { animation-delay: 120ms; }
+.fx-bars i:nth-child(5) { animation-delay: 160ms; }
+.fx-bars i:nth-child(6) { animation-delay: 200ms; }
+.fx-bars.lift i { animation-name: bars-up; animation-delay: 0ms; }
+@keyframes bars-down { from { transform: translateY(-86px); opacity: 0.15; } to { transform: none; opacity: 1; } }
+@keyframes bars-up { from { transform: none; opacity: 1; } to { transform: translateY(-92px); opacity: 0.2; } }
 .short-stage .cast svg { animation: breathe 2.4s ease-in-out infinite; filter: drop-shadow(0 16px 0 rgba(0,0,0,0.42)) drop-shadow(0 0 1.4px #1c1915) contrast(1.22) saturate(1.28); }
 .cast-mini svg { filter: drop-shadow(0 5px 0 rgba(0,0,0,0.28)) contrast(1.16) saturate(1.2); animation: breathe 2.8s ease-in-out infinite; }
 .cast-mini .lid { transform-origin: center; animation: blink 3.4s ease-in-out infinite; }
@@ -1013,9 +1023,14 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 @keyframes stamp-slam { from { transform: scale(1.7) rotate(-18deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .jail-bars { position: absolute; inset: 8% 6% 4%; display: flex; justify-content: space-around; pointer-events: none; }
 .jail-bars i { width: 10px; background: linear-gradient(#3a342c, #1c1915); border-radius: 2px; animation: bars-down 0.7s cubic-bezier(.2,.9,.2,1) both; }
-body.jail-cam #board { transition: transform 0.8s cubic-bezier(.2,.8,.2,1); transform: scale(1.12); transform-origin: 0% 100%; }
-body.jail-cam .board-slot, body.jail-cam #game, body.jail-cam #app { overflow: visible; }
+body.jail-cam #board { transition: transform 0.85s cubic-bezier(.2,.8,.2,1); transform: translate(22px, -16px); transform-origin: 0% 100%; }
+body.jail-cam .board-slot, body.jail-cam #game, body.jail-cam #app { overflow: hidden; }
 body.jail-cam .land-label { display: none !important; }
+body.jail-cam::after {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; z-index: 15;
+  background: radial-gradient(circle at 12% 88%, transparent 18%, rgba(8,12,10,0.28) 62%);
+}
 .overlay.victory-layer { z-index: 40; }
 .winner.sheet-sticky .sheet-body { overflow: hidden; }
 .winner .trophy { font-size: 56px; line-height: 1; animation: trophy-pop 0.6s cubic-bezier(.2,1.3,.3,1); }

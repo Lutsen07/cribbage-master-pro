@@ -46,6 +46,13 @@ function jailPoint() {
   };
 }
 
+function visitPoint() {
+  const strip = document.querySelector('[data-space="10"] .jail-strip') || document.querySelector('[data-space="10"]');
+  if (!strip) return { x: 86, y: window.innerHeight - 28 };
+  const r = strip.getBoundingClientRect();
+  return { x: r.left + r.width * 0.72, y: r.top + r.height / 2 };
+}
+
 function fitJailBars(bars) {
   const at = jailPoint();
   place(bars, at);
@@ -70,7 +77,7 @@ function dropJailBars(lift, ms) {
   host.querySelectorAll(".fx-bars").forEach((node) => node.remove());
   const bars = document.createElement("div");
   bars.className = lift ? "fx-bars lift" : "fx-bars";
-  bars.innerHTML = "<i></i><i></i><i></i><i></i><i></i>";
+  bars.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
   const at = fitJailBars(bars);
   host.appendChild(bars);
   followJailBars(bars, ms);
@@ -288,6 +295,7 @@ export function playShort(kind, fewer, epoch = shortEpoch) {
   host.hidden = false;
   host.dataset.kind = kind;
   if (jail) {
+    document.body.classList.add("jail-cam");
     const jailAt = jailPoint();
     host.innerHTML = `<button type="button" class="short-stage enter jail-scene" id="skip-short">
       <span class="jail-walker" style="--jx:${Math.round(jailAt.x)}px; --jy:${Math.round(jailAt.y)}px">
@@ -295,8 +303,16 @@ export function playShort(kind, fewer, epoch = shortEpoch) {
       </span>
       <span class="scene-caption"><strong>${spec.title}</strong><span>${spec.line}</span><em>Tap to skip</em></span>
     </button>`;
-    document.body.classList.add("jail-cam");
     dropJailBars(false, 4600);
+    const walker = host.querySelector(".jail-walker");
+    const followWalker = () => {
+      if (!walker?.isConnected) return;
+      const at = jailPoint();
+      walker.style.setProperty("--jx", `${Math.round(at.x)}px`);
+      walker.style.setProperty("--jy", `${Math.round(at.y)}px`);
+      requestAnimationFrame(followWalker);
+    };
+    requestAnimationFrame(followWalker);
   } else {
     host.innerHTML = `<button type="button" class="short-stage enter scene scene-${kind}" id="skip-short">
       <span class="scene-set scene-bg-${kind}">
@@ -510,7 +526,8 @@ export function playFx(fx, fewer) {
     laterShort("jail", fewer);
   } else if (fx.kind === "leave") {
     if (!quiet && host) {
-      const jailAt = dropJailBars(true, 1080);
+      const jailAt = dropJailBars(true, 1280);
+      const dest = visitPoint();
       const leaver = after.players.find((p) => fx.lines.some((l) => l.startsWith(p.name))) || after.players[after.currentIndex];
       const token = document.querySelector(`[data-piece="${leaver.id}"]`);
       if (token) {
@@ -530,23 +547,25 @@ export function playFx(fx, fewer) {
         shade.style.height = `${Math.round(size * 0.16)}px`;
         host.appendChild(shade);
         token.style.opacity = "0";
-        ghost.animate([
-          { transform: `translate(${jailAt.x}px, ${jailAt.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
-          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y - 78}px) translate(-50%, -50%) scale(0.9, 1.18) rotate(-8deg)`, offset: 0.48 },
-          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y - 8}px) translate(-50%, -50%) scale(1.14, 0.84) rotate(0deg)`, offset: 0.86 },
-          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y - 8}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
-        ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
-        shade.animate([
-          { transform: `translate(${jailAt.x}px, ${jailAt.y + 22}px) translate(-50%, -50%) scale(1)`, opacity: 0.5 },
-          { transform: `translate(${jailAt.x + 18}px, ${jailAt.y + 18}px) translate(-50%, -50%) scale(0.42)`, opacity: 0.14, offset: 0.48 },
-          { transform: `translate(${jailAt.x + 36}px, ${jailAt.y + 20}px) translate(-50%, -50%) scale(1.06)`, opacity: 0.44 },
-        ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
+        window.setTimeout(() => {
+          ghost.animate([
+            { transform: `translate(${jailAt.x}px, ${jailAt.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+            { transform: `translate(${(jailAt.x + dest.x) / 2}px, ${Math.min(jailAt.y, dest.y) - 72}px) translate(-50%, -50%) scale(0.9, 1.18) rotate(-8deg)`, offset: 0.48 },
+            { transform: `translate(${dest.x}px, ${dest.y}px) translate(-50%, -50%) scale(1.14, 0.84) rotate(0deg)`, offset: 0.86 },
+            { transform: `translate(${dest.x}px, ${dest.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+          ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
+          shade.animate([
+            { transform: `translate(${jailAt.x}px, ${jailAt.y + 22}px) translate(-50%, -50%) scale(1)`, opacity: 0.5 },
+            { transform: `translate(${(jailAt.x + dest.x) / 2}px, ${Math.min(jailAt.y, dest.y) + 18}px) translate(-50%, -50%) scale(0.42)`, opacity: 0.14, offset: 0.48 },
+            { transform: `translate(${dest.x}px, ${dest.y + 18}px) translate(-50%, -50%) scale(1.06)`, opacity: 0.44 },
+          ], { duration: 780, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
+        }, 220);
         window.setTimeout(() => {
           ghost.remove();
           shade.remove();
           const live = document.querySelector(`[data-piece="${leaver.id}"]`);
           if (live) live.style.opacity = "";
-        }, 800);
+        }, 1040);
       }
     }
   } else if (fx.kind === "build" || fx.kind === "hotel") {

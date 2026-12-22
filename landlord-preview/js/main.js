@@ -1251,11 +1251,34 @@ function showCard(cardId) {
   `;
 }
 
+function standingWorth(player) {
+  if (!player || player.bankrupt) return 0;
+  let worth = player.cash;
+  for (const i of PROPERTY_INDEXES) {
+    const prop = state.props[i];
+    if (!prop || prop.owner !== player.id) continue;
+    const sp = SPACES[i];
+    worth += prop.mortgaged ? Math.round((sp.mortgage || 0) / 2) : (sp.price || 0);
+    worth += (prop.houses || 0) * (sp.houseCost || 0);
+  }
+  for (const cardId of player.jailCards || []) worth += 50;
+  return worth;
+}
+
 function showWinner() {
   const w = state.players.find((p) => p.id === state.winnerId);
   overlayEl.hidden = false;
   overlayEl.classList.add("victory-layer");
+  hideShort(true);
+  cancelShorts();
+  document.getElementById("short-layer")?.setAttribute("hidden", "");
   if (overlayEl.querySelector(".winner-token")) return;
+  const standings = state.players.slice().sort((a, b) => {
+    if (a.id === w.id) return -1;
+    if (b.id === w.id) return 1;
+    if (a.bankrupt !== b.bankrupt) return a.bankrupt ? 1 : -1;
+    return standingWorth(b) - standingWorth(a) || a.id - b.id;
+  });
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
@@ -1263,6 +1286,9 @@ function showWinner() {
         <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
+        <ol class="standings">
+          ${standings.map((p, i) => `<li class="${p.bankrupt ? "out" : ""}"><span>${i + 1}. ${escapeAttr(p.name)}</span><span>${p.bankrupt ? "Out" : money(standingWorth(p))}</span></li>`).join("")}
+        </ol>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" id="winner-new">New game</button>

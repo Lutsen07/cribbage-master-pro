@@ -1031,10 +1031,20 @@ body.jail-cam::after {
   position: fixed; inset: 0; pointer-events: none; z-index: 15;
   background: radial-gradient(circle at 12% 88%, transparent 18%, rgba(8,12,10,0.28) 62%);
 }
-.overlay.victory-layer { z-index: 40; }
-.winner.sheet-sticky .sheet-body { overflow: hidden; }
+.overlay.victory-layer { z-index: 40; background: rgba(8, 16, 12, 0.62); }
+.winner.sheet-sticky .sheet-body { overflow: auto; }
 .winner .trophy { font-size: 56px; line-height: 1; animation: trophy-pop 0.6s cubic-bezier(.2,1.3,.3,1); }
-.winner-token { width: 148px; height: 148px; margin: 4px auto; perspective: 700px; overflow: hidden; }
+.winner-token { width: 168px; height: 168px; margin: 4px auto; perspective: 700px; overflow: hidden; }
+.standings {
+  list-style: none; margin: 10px auto 0; padding: 0; width: min(360px, 100%);
+  display: grid; gap: 6px; text-align: left;
+}
+.standings li {
+  display: flex; justify-content: space-between; gap: 12px;
+  background: #fffaf2; border: 2px solid #1c1915; border-radius: 10px;
+  padding: 6px 10px; font-weight: 800;
+}
+.standings li.out { opacity: 0.62; filter: grayscale(1); }
 .winner-disc {
   display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff, var(--pc, #c9a227));
@@ -1068,7 +1078,7 @@ body.jail-cam::after {
 }
 .fx-out strong { font-size: 28px; }
 .fx-out span { font-size: 15px; color: #e9c46a; }
-body.game-over .short-layer, body.game-over .land-label, body.game-over .toast, body.game-over .fx-layer, body.game-over .fx-out { display: none !important; }
+body.game-over .short-layer, body.game-over .land-label, body.game-over .toast, body.game-over .fx-layer, body.game-over .fx-out, body.game-over .showcase-caption { display: none !important; }
 body.fewer-motion .fx-layer, body.fewer-motion .short-layer, body.fewer-motion .victory-fx { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .piece-bob, .dice-stage.tumbling .cube, .fx-cardflip, .fx-flip-inner { animation: none; }

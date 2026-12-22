@@ -124,6 +124,45 @@ describe("houses and hotels", () => {
     assert.throws(() => apply(s, { type: "build", playerId: 0, spaceIndex: 6 }));
   });
 
+  it("H7 a full set can take a hotel on every street", () => {
+    for (const group of ["brown", "darkBlue", "lightBlue"]) {
+      let s = game();
+      ownGroup(s, group);
+      const members = GROUP_MEMBERS[group];
+      for (const i of members) s.props[i].houses = 4;
+      s.housesLeft = 32 - members.length * 4;
+      const cash = s.players[0].cash;
+      const hotelsBefore = s.hotelsLeft;
+      let spent = 0;
+      for (const i of members) {
+        s = apply(s, { type: "buildHotel", playerId: 0, spaceIndex: i });
+        spent += SPACES[i].hotelCost;
+        assert.equal(s.props[i].houses, 5);
+        assert.equal(rentFor(s, i, 7), SPACES[i].rents[5], `${SPACES[i].name} hotel rent`);
+      }
+      assert.equal(s.players[0].cash, cash - spent);
+      assert.equal(s.hotelsLeft, hotelsBefore - members.length);
+      assert.equal(s.housesLeft, 32);
+      for (const i of members) assert.equal(s.props[i].houses, 5);
+    }
+
+    let s = game();
+    ownGroup(s, "brown");
+    s.props[1].houses = 5;
+    s.props[3].houses = 4;
+    s.housesLeft = 28;
+    s.hotelsLeft = 11;
+    assert.throws(() => apply(s, { type: "build", playerId: 0, spaceIndex: 3 }), /hotel|evenly|4 houses/);
+    assert.throws(() => apply(s, { type: "sellBuilding", playerId: 0, spaceIndex: 3 }), /evenly|more buildings/);
+    s = apply(s, { type: "sellBuilding", playerId: 0, spaceIndex: 1 });
+    assert.equal(s.props[1].houses, 4);
+    assert.equal(s.props[3].houses, 4);
+    assert.equal(s.housesLeft, 24);
+    assert.equal(s.hotelsLeft, 12);
+    s = apply(s, { type: "sellBuilding", playerId: 0, spaceIndex: 3 });
+    assert.equal(s.props[3].houses, 3);
+  });
+
   it("H6 repair cards count hotels separately from houses", () => {
     let s = game();
     s.props[1].owner = 0;

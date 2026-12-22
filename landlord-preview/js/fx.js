@@ -283,7 +283,7 @@ export function playShort(kind, fewer, epoch = shortEpoch) {
   const host = document.getElementById("short-layer");
   if (!spec || !host) return;
   const hopBusy = document.body.classList.contains("motion-busy") && kind !== "jail";
-  if (hopBusy || overlayOpen() || cardHold || !host.hidden || document.querySelector(".fx-deed, .fx-coin, .fx-note, .fx-go, .fx-flip, .fx-house, .fx-hotel, .fx-stamp, .fx-auction, .fx-hop, .fx-puff, .fx-spark, .fx-spark-ring") || (kind !== "jail" && document.querySelector(".fx-bars"))) {
+  if (hopBusy || overlayOpen() || cardHold || !host.hidden || document.querySelector(".fx-deed, .fx-coin, .fx-note, .fx-go, .fx-flip, .fx-house, .fx-hotel, .fx-stamp, .fx-auction, .fx-hop, .fx-puff, .fx-spark, .fx-spark-ring, .fx-out") || (kind !== "jail" && document.querySelector(".fx-bars"))) {
     queuedShort = { kind, fewer, epoch };
     window.clearTimeout(shortRetry);
     shortRetry = window.setTimeout(() => playShort(kind, fewer, epoch), 220);
@@ -693,15 +693,47 @@ export function playFx(fx, fewer) {
     const b = after.players.find((p) => names && p.name === names[2]) || after.players[1];
     const moved = Object.keys(after.props || {}).filter((index) => before.props?.[index]?.owner !== after.props[index]?.owner);
     if (a && b && !quiet && host) {
-      const left = deedCard(Number(moved[0] ?? 1));
-      const right = deedCard(Number(moved[1] ?? moved[0] ?? 3));
-      host.appendChild(left);
-      host.appendChild(right);
       const fromA = chipPoint(a.id);
       const fromB = chipPoint(b.id);
-      arcVia(left, fromA, { x: window.innerWidth * 0.58, y: window.innerHeight * 0.34 }, fromB, 980, 18, 0.9);
-      arcVia(right, fromB, { x: window.innerWidth * 0.46, y: window.innerHeight * 0.52 }, fromA, 980, -18, 0.9);
-      window.setTimeout(() => { left.remove(); right.remove(); }, 1020);
+      moved.forEach((index, i) => {
+        const ownerBefore = before.props?.[index]?.owner;
+        const start = ownerBefore === a.id ? fromA : fromB;
+        const end = ownerBefore === a.id ? fromB : fromA;
+        const card = deedCard(Number(index));
+        host.appendChild(card);
+        const via = {
+          x: window.innerWidth * (ownerBefore === a.id ? 0.58 : 0.42),
+          y: window.innerHeight * (0.32 + (i % 3) * 0.08),
+        };
+        window.setTimeout(() => {
+          arcVia(card, start, via, end, 980, ownerBefore === a.id ? 18 : -18, 0.9);
+          window.setTimeout(() => card.remove(), 1020);
+        }, i * 70);
+      });
+      const prevA = before.players.find((p) => p.id === a.id);
+      const prevB = before.players.find((p) => p.id === b.id);
+      const trade = before.trade;
+      const giveCash = trade?.fromId === a.id ? (trade.give?.cash || 0) : (trade?.want?.cash || 0);
+      const wantCash = trade?.fromId === a.id ? (trade.want?.cash || 0) : (trade?.give?.cash || 0);
+      const sendNotes = (from, to, amount, delay) => {
+        if (amount <= 0) return;
+        const n = Math.max(3, Math.min(6, 2 + Math.round(amount / 80)));
+        for (let i = 0; i < n; i++) {
+          const note = document.createElement("div");
+          note.className = "fx-note";
+          note.innerHTML = `<b>$${amount}</b><span>CASH</span>`;
+          host.appendChild(note);
+          place(note, from);
+          window.setTimeout(() => {
+            arc(note, from, to, 720, 78 + i * 10, i * 10 - 18, 0.9);
+            window.setTimeout(() => note.remove(), 760);
+          }, delay + i * 36);
+        }
+      };
+      sendNotes(fromA, fromB, giveCash, moved.length ? 180 : 0);
+      sendNotes(fromB, fromA, wantCash, moved.length ? 240 : 40);
+      if (prevA) tickCash(a.id, prevA.cash, a.cash, 980);
+      if (prevB) tickCash(b.id, prevB.cash, b.cash, 980);
     }
     laterShort("trade", fewer);
   } else if (fx.kind === "bust") {
@@ -711,15 +743,29 @@ export function playFx(fx, fewer) {
     if (gone && !quiet && host) {
       const chip = document.querySelector(`[data-player="${gone.id}"]`);
       chip?.classList.add("cracked");
+      const text = fx.lines.join(" ");
+      const toBank = /Bank auctions/.test(text);
+      const creditor = after.players.find((p) => text.includes(`${p.name} receives`));
+      const dest = (!toBank && creditor) ? chipPoint(creditor.id) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
       const owned = Object.entries(before.props || {}).filter(([, prop]) => prop.owner === gone.id);
-      owned.slice(0, 6).forEach(([index], i) => {
+      owned.slice(0, 8).forEach(([index], i) => {
         const card = deedCard(Number(index));
         host.appendChild(card);
         window.setTimeout(() => {
-          arc(card, chipPoint(gone.id), { x: window.innerWidth / 2, y: window.innerHeight / 2 }, 860, 70, 24, 0.8);
+          arc(card, chipPoint(gone.id), dest, 860, 70 + (i % 3) * 16, 18 + i * 6, 0.8);
           window.setTimeout(() => card.remove(), 900);
         }, i * 46);
       });
+      const out = document.createElement("div");
+      out.className = "fx-out";
+      out.innerHTML = `<strong>${gone.name} is out</strong><span>${toBank || !creditor ? "Deeds return to the Bank" : `Deeds go to ${creditor.name}`}</span>`;
+      host.appendChild(out);
+      out.animate([
+        { transform: "translate(-50%, -40%) scale(0.72)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1.06)", opacity: 1, offset: 0.42 },
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+      ], { duration: 520, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
+      window.setTimeout(() => out.remove(), 1680);
     }
     laterShort("bust", fewer);
   } else if (fx.kind === "win") {

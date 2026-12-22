@@ -57,9 +57,18 @@ async function inspect(page) {
       if (corner && pr.height < 33.5) {
         bad.push({ id: p.id, reason: "corner-under-34", pos: p.position, h: pr.height });
       }
-      for (const tr of textRects(space)) {
-        if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
-          bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text });
+      if (corner) {
+        for (const tr of textRects(space)) {
+          if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
+            bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text });
+          }
+        }
+      } else {
+        const nm = space.querySelector(".nm");
+        const font = nm ? parseFloat(getComputedStyle(nm).fontSize) : 0;
+        if (font < 15.5) bad.push({ id: p.id, reason: "occupied-font", pos: p.position, font });
+        if (nm && Math.abs(nm.getBoundingClientRect().width - space.getBoundingClientRect().width) > 6) {
+          bad.push({ id: p.id, reason: "name-not-full-width", pos: p.position });
         }
       }
     }

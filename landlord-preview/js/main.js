@@ -629,47 +629,22 @@ function fitTokens() {
       const placedH = size + stepY * ((n >= 2 && n <= 4 ? Math.ceil(n / 2) : 1) - 1);
       originX = freeX + Math.max(0, (freeW - placedW) / 2);
       originY = pad + Math.max(0, (freeH - placedH) / 2);
-    } else if (wide) {
-      originX = box.width - clusterW - pad;
-      originY = Math.max(pad, (box.height - clusterH) / 2);
-      if (false) {
-        copy.style.position = "absolute";
-      } else {
-        for (const label of labels) {
-          if (label.classList.contains("bar")) continue;
-          label.style.position = "absolute";
-          label.style.left = `${pad}px`;
-          label.style.width = `${Math.max(24, Math.floor(originX - pad - 2))}px`;
-          label.style.maxWidth = label.style.width;
-        }
-        const textBits = labels.filter((el) => !el.classList.contains("bar") && !el.classList.contains("houses"));
-        textBits.forEach((label, i) => {
-          label.style.bottom = `${pad + (textBits.length - 1 - i) * 14}px`;
-        });
-      }
     } else {
-      originX = Math.max(pad, (box.width - clusterW) / 2);
-      originY = pad + (space.querySelector(".bar") ? 8 : 0);
-      const textTop = originY + clusterH + 1;
-      if (copy) {
-        copy.style.position = "absolute";
-        copy.style.left = `${pad}px`;
-        copy.style.right = `${pad}px`;
-        copy.style.top = `${Math.min(textTop, box.height - 28)}px`;
-        copy.style.bottom = `${pad}px`;
-        copy.style.width = "auto";
-      } else {
-        for (const label of labels) {
-          if (label.classList.contains("bar")) continue;
-          label.style.position = "absolute";
-          label.style.left = `${pad}px`;
-          label.style.right = `${pad}px`;
-          label.style.width = "auto";
-        }
-        const textBits = labels.filter((el) => !el.classList.contains("bar"));
-        textBits.forEach((label, i) => {
-          label.style.bottom = `${pad + (textBits.length - 1 - i) * 13}px`;
-        });
+      size = Math.max(36, Math.min(size, Math.floor(short * 0.62)));
+      stepX = n > 1 ? size + 1 : 0;
+      stepY = n > 2 ? Math.max(12, Math.floor(size * 0.45)) : 0;
+      const placedW = size + stepX * (cols - 1);
+      const placedH = size + stepY * (rows - 1);
+      originX = Math.max(pad, (box.width - placedW) / 2);
+      originY = Math.max(pad, box.height - placedH - pad);
+      for (const label of labels) {
+        if (label.classList.contains("bar") || label.classList.contains("houses")) continue;
+        label.style.position = "relative";
+        label.style.width = "100%";
+        label.style.maxWidth = "100%";
+        label.style.left = "";
+        label.style.right = "";
+        label.style.top = "";
       }
     }
     pieces.forEach((piece, i) => {
@@ -734,6 +709,7 @@ function clampSpaceText() {
         }
       }
       if (!overflow) break;
+      if (space.querySelector(".piece") && !space.classList.contains("corner")) break;
       for (const el of nodes) {
         const size = parseFloat(getComputedStyle(el).fontSize) || 12;
         el.style.fontSize = `${Math.max(11, size - 0.5)}px`;
@@ -769,6 +745,8 @@ function buildingMarks(houses) {
 function fitSpaceText() {
   for (const nm of boardEl.querySelectorAll(".nm, .corner-copy .pr")) {
     nm.style.fontSize = "16px";
+    const space = nm.closest(".space");
+    if (space?.querySelector(".piece")) continue;
     const words = [...nm.querySelectorAll(".nw")];
     if (!words.length) continue;
     let size = 16;
@@ -785,13 +763,7 @@ function fitSpaceText() {
 function fitRentLabels() {
   for (const el of boardEl.querySelectorAll(".pr.rent, .pr.utility, .pr.mortgaged")) {
     el.style.transform = "";
-    const need = el.scrollWidth;
-    const have = el.clientWidth;
-    if (need > have + 1 && have > 0) {
-      const scale = Math.max(0.7, have / need);
-      el.style.transform = `scaleX(${scale})`;
-      el.style.transformOrigin = "center center";
-    }
+    el.style.transformOrigin = "";
   }
 }
 

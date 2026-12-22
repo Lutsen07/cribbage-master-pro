@@ -16,7 +16,7 @@ export function boardTileLabel(state, index) {
   if (!sp || !sp.price) return { text: "", color: null, kind: "none" };
   if (!prop || prop.owner == null) return { text: `$${sp.price}`, color: null, kind: "price" };
   const owner = ownerOf(state, prop.owner);
-  const color = owner ? owner.color : null;
+  const color = owner ? "#1c1915" : null;
   if (prop.mortgaged) return { text: "Mortgaged", color, kind: "mortgaged" };
   if (sp.type === "utility") {
     const both = utilityCount(state, prop.owner) === UTILITY_INDEXES.length;

@@ -523,11 +523,44 @@ function fitBoard() {
     ui.style.height = `${Math.max(0, Math.floor(board.height - top.height * 2))}px`;
   }
   fitTokens();
+  fitBoardNames();
   fitSpaceText();
   fitRentLabels();
   fitTokens();
+  fitBoardNames();
   fitSpaceText();
   clampSpaceText();
+}
+
+function nameFits(nm) {
+  const limit = nm.clientWidth || 40;
+  return [...nm.querySelectorAll(".nw")].every((word) => word.getBoundingClientRect().width <= limit + 0.5);
+}
+
+function fitBoardNames() {
+  const rails = [...boardEl.querySelectorAll('.space[data-kind="railroad"]')];
+  let railForm = "full";
+  for (const space of rails) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, "full"));
+    nm.style.fontSize = "16px";
+    if (!nameFits(nm)) railForm = "rr";
+  }
+  for (const space of rails) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (nm && sp) nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, railForm));
+  }
+  for (const space of boardEl.querySelectorAll('.space[data-kind="street"]')) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.style.fontSize = "16px";
+    nm.innerHTML = spaceNameHtml(sp.name);
+    if (!nameFits(nm)) nm.innerHTML = spaceNameHtml(streetBareName(sp.name));
+  }
 }
 
 function tokenTarget(short, count) {
@@ -689,7 +722,7 @@ function placeJailTokens(space, box) {
 function clampSpaceText() {
   for (const space of boardEl.querySelectorAll(".space")) {
     const sr = space.getBoundingClientRect();
-    const nodes = [...space.querySelectorAll(".nm, .pr, .corner-copy")];
+    const nodes = [...space.querySelectorAll(".nm, .pr, .corner-copy")].filter((el) => !el.classList.contains("rent") && !el.classList.contains("utility") && !el.classList.contains("mortgaged"));
     let guard = 0;
     while (guard++ < 16) {
       let overflow = false;
@@ -716,6 +749,27 @@ function clampSpaceText() {
       }
     }
   }
+}
+
+function streetBareName(name) {
+  if (name === "Marvin Gardens") return name;
+  return name.replace(/ (Avenue|Place)$/, "");
+}
+
+function railroadDisplayName(sp, form) {
+  if (form === "rr") {
+    if (sp.name === "Reading Railroad") return "Reading RR";
+    if (sp.name === "Pennsylvania Railroad") return "Pennsylvania RR";
+    if (sp.name === "B. & O. Railroad") return "B&O RR";
+    return "Short Line RR";
+  }
+  return sp.name;
+}
+
+function boardDisplayName(sp) {
+  if (sp.type === "railroad") return railroadDisplayName(sp, "full");
+  if (sp.type === "street") return sp.name;
+  return sp.name;
 }
 
 function spaceNameHtml(name) {
@@ -764,6 +818,9 @@ function fitRentLabels() {
   for (const el of boardEl.querySelectorAll(".pr.rent, .pr.utility, .pr.mortgaged")) {
     el.style.transform = "";
     el.style.transformOrigin = "";
+    el.style.fontSize = "13px";
+    el.style.color = "#1c1915";
+    el.style.fontWeight = "800";
   }
 }
 
@@ -794,7 +851,7 @@ function renderBoard() {
     } else {
       face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         ${spaceGlyph(sp)}
-        <span class="nm">${spaceNameHtml(sp.shortName)}</span>
+        <span class="nm">${spaceNameHtml(boardDisplayName(sp))}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         <span class="houses">${marks}</span>
         <span class="tokens" data-count="${here.length}">${tokens}</span>`;

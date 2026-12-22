@@ -7,7 +7,7 @@ import {
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js?v=polish9x";
+} from "./data.js?v=polish9y";
 import {
   createGame,
   apply,
@@ -19,16 +19,16 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js?v=polish9x";
-import { tokenSvg } from "./tokens.js?v=polish9x";
-import { landingMessage } from "./landing.js?v=polish9x";
-import { boardTileLabel } from "./board-label.js?v=polish9x";
-import { noticesFromLog } from "./notices.js?v=polish9x";
-import { die3d } from "./dice3d.js?v=polish9x";
-import { pieceHtml } from "./pieces.js?v=polish9x";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9x";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9x";
-import { castSvg } from "./cast.js?v=polish9x";
+} from "./engine.js?v=polish9y";
+import { tokenSvg } from "./tokens.js?v=polish9y";
+import { landingMessage } from "./landing.js?v=polish9y";
+import { boardTileLabel } from "./board-label.js?v=polish9y";
+import { noticesFromLog } from "./notices.js?v=polish9y";
+import { die3d } from "./dice3d.js?v=polish9y";
+import { pieceHtml } from "./pieces.js?v=polish9y";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9y";
+import { castSvg } from "./cast.js?v=polish9y";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -64,6 +64,8 @@ let cashFlash = {};
 let cashHold = {};
 let cashHoldTimer = 0;
 let pendingFx = null;
+let streetForm = "full";
+let railForm = "full";
 
 function shownCash(player) {
   if (!player || player.bankrupt) return "—";
@@ -530,20 +532,51 @@ function fitBoard() {
   fitBoardNames();
   fitSpaceText();
   clampSpaceText();
+  placeCityPlate();
+  refreshOwnedNames();
+}
+
+function placeCityPlate() {
+  const plate = boardEl.querySelector(".city-plate");
+  const center = boardEl.querySelector(".center");
+  if (!plate || !center) return;
+  const cr = center.getBoundingClientRect();
+  const dice = document.querySelector(".dice-tray")?.getBoundingClientRect();
+  const prompt = document.getElementById("prompt")?.getBoundingClientRect();
+  const topLimit = (dice ? dice.bottom : cr.top + cr.height * 0.42) + 8;
+  const botLimit = (prompt ? prompt.top : cr.bottom - 10) - 6;
+  const avail = Math.max(72, botLimit - topLimit);
+  plate.style.width = `${Math.round(cr.width * 0.5)}px`;
+  plate.style.maxHeight = `${Math.floor(avail)}px`;
+  plate.style.bottom = `${Math.max(8, Math.round(cr.bottom - botLimit))}px`;
 }
 
 function nameFits(nm) {
   const limit = nm.clientWidth || 40;
+  if (nm.scrollWidth > nm.clientWidth + 0.5) return false;
   return [...nm.querySelectorAll(".nw")].every((word) => word.getBoundingClientRect().width <= limit + 0.5);
+}
+
+function shrinkNameToFit(nm) {
+  nm.style.letterSpacing = "";
+  let size = 16;
+  nm.style.fontSize = "16px";
+  let guard = 0;
+  while (guard++ < 20 && !nameFits(nm) && size > 11) {
+    size -= 0.5;
+    nm.style.fontSize = `${size}px`;
+  }
+  if (!nameFits(nm)) nm.style.letterSpacing = "-0.04em";
 }
 
 function fitBoardNames() {
   const rails = [...boardEl.querySelectorAll('.space[data-kind="railroad"]')];
-  let railForm = "full";
+  railForm = "full";
   for (const space of rails) {
     const nm = space.querySelector(".nm");
     const sp = SPACES[Number(space.dataset.space)];
     if (!nm || !sp) continue;
+    nm.style.letterSpacing = "";
     nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, "full"));
     nm.style.fontSize = "16px";
     if (!nameFits(nm)) railForm = "rr";
@@ -551,29 +584,58 @@ function fitBoardNames() {
   for (const space of rails) {
     const nm = space.querySelector(".nm");
     const sp = SPACES[Number(space.dataset.space)];
-    if (nm && sp) nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, railForm));
+    if (!nm || !sp) continue;
+    nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, railForm));
+    shrinkNameToFit(nm);
   }
-  for (const space of boardEl.querySelectorAll('.space[data-kind="street"]')) {
+  const streets = [...boardEl.querySelectorAll('.space[data-kind="street"]')];
+  streetForm = "full";
+  for (const space of streets) {
     const nm = space.querySelector(".nm");
     const sp = SPACES[Number(space.dataset.space)];
     if (!nm || !sp) continue;
+    nm.style.letterSpacing = "";
     nm.style.fontSize = "16px";
     nm.innerHTML = spaceNameHtml(sp.name);
-    if (!nameFits(nm)) nm.innerHTML = spaceNameHtml(streetBareName(sp.name));
+    if (!nameFits(nm)) streetForm = "bare";
+  }
+  for (const space of streets) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.innerHTML = spaceNameHtml(streetForm === "bare" ? streetBareName(sp.name) : sp.name);
+    shrinkNameToFit(nm);
+  }
+  for (const space of boardEl.querySelectorAll(".space.corner")) {
+    const nm = space.querySelector(".nm");
+    if (nm) shrinkNameToFit(nm);
   }
 }
 
-function tokenTarget(short, count) {
-  if (count <= 1) return Math.max(16, Math.floor(short * 0.62));
-  if (count <= 4) return Math.max(14, Math.floor(short * 0.46));
-  return Math.max(12, Math.floor(short * 0.40));
+function refreshOwnedNames() {
+  for (const btn of document.querySelectorAll(".mini-deed[data-space-jump]")) {
+    const sp = SPACES[Number(btn.dataset.spaceJump)];
+    const label = btn.querySelector("b");
+    if (sp && label) label.textContent = uiName(sp);
+  }
+}
+
+function tokenSizeFor() {
+  return 32;
+}
+
+function spaceSide(index) {
+  if (index >= 1 && index <= 9) return "bottom";
+  if (index >= 11 && index <= 19) return "left";
+  if (index >= 21 && index <= 29) return "top";
+  if (index >= 31 && index <= 39) return "right";
+  return "corner";
 }
 
 function fitTokens() {
   for (const space of boardEl.querySelectorAll(".space")) {
     const pieces = [...space.querySelectorAll(".piece")];
     const box = space.getBoundingClientRect();
-    const short = Math.min(box.width, box.height);
     const copy = space.querySelector(".corner-copy");
     const labels = [...space.querySelectorAll(".nm, .pr, .glyph, .houses, .bar")];
     if (copy) {
@@ -596,7 +658,8 @@ function fitTokens() {
     for (const piece of pieces) {
       piece.style.position = "absolute";
       piece.style.margin = "0";
-      piece.style.zIndex = "4";
+      piece.style.zIndex = "8";
+      piece.style.pointerEvents = "none";
     }
     if (!pieces.length) continue;
     if (space.dataset.kind === "jail") {
@@ -604,93 +667,83 @@ function fitTokens() {
       continue;
     }
     const n = pieces.length;
-    let size = tokenTarget(short, n);
-    if (space.classList.contains("corner")) size = Math.max(34, size);
-    const pad = 2;
-    let cols = 1;
-    let rows = 1;
-    let stepX = 0;
-    let stepY = 0;
-    if (n === 1) {
-      cols = 1;
-      rows = 1;
-    } else if (n <= 4) {
-      cols = 2;
-      rows = Math.ceil(n / 2);
-      stepX = size + 1;
-      stepY = size + 1;
-      const maxW = box.width - pad * 2;
-      const maxH = box.height - pad * 2;
-      if (cols * size + (cols - 1) > maxW) {
-        size = Math.max(Math.floor(short * 0.45), Math.floor((maxW - 1) / 2));
-        stepX = size + 1;
-      }
-      if (rows * size + (rows - 1) > maxH) {
-        stepY = Math.max(size * 0.72, (maxH - size) / Math.max(1, rows - 1));
-      }
-    } else {
-      cols = n;
-      rows = 1;
-      const maxW = box.width - pad * 2;
-      size = Math.min(size, Math.floor(short * 0.42));
-      stepX = n > 1 ? Math.max(size * 0.42, (maxW - size) / (n - 1)) : 0;
-      if (size > box.height - pad * 2) size = Math.floor(box.height - pad * 2);
+    let size = tokenSizeFor();
+    if (space.classList.contains("corner")) {
+      placeCornerTokens(space, box, pieces, copy);
+      continue;
     }
-    const clusterW = size + stepX * (cols - 1);
-    const clusterH = size + stepY * (rows - 1);
-    const wide = box.width >= box.height;
-    let originX;
-    let originY;
-    if (copy) {
-      const textW = Math.min(box.width * 0.46, Math.max(52, box.width - clusterW - 8));
-      copy.style.position = "absolute";
-      copy.style.left = `${pad}px`;
-      copy.style.top = `${pad}px`;
-      copy.style.width = `${Math.floor(textW)}px`;
-      copy.style.height = `${Math.floor(box.height - pad * 2)}px`;
-      const freeX = textW + 4;
-      const freeW = box.width - freeX - pad;
-      const freeH = box.height - pad * 2;
-      if (n >= 2 && n <= 4) {
-        size = Math.max(34, Math.floor(short * 0.40), Math.min(size, Math.floor((freeW - 2) / 2), Math.floor((freeH - 2) / Math.ceil(n / 2))));
-        stepX = size + 1;
-        stepY = size + 1;
-      } else if (n === 1) {
-        size = Math.max(Math.floor(short * 0.40), Math.min(size, Math.floor(freeW), Math.floor(freeH)));
-      }
-      const placedW = size + stepX * ((n >= 2 && n <= 4 ? 2 : n) - 1);
-      const placedH = size + stepY * ((n >= 2 && n <= 4 ? Math.ceil(n / 2) : 1) - 1);
-      originX = freeX + Math.max(0, (freeW - placedW) / 2);
-      originY = pad + Math.max(0, (freeH - placedH) / 2);
-    } else {
-      size = Math.max(36, Math.min(size, Math.floor(short * 0.62)));
-      stepX = n > 1 ? size + 1 : 0;
-      stepY = n > 2 ? Math.max(12, Math.floor(size * 0.45)) : 0;
-      const placedW = size + stepX * (cols - 1);
-      const placedH = size + stepY * (rows - 1);
-      originX = Math.max(pad, (box.width - placedW) / 2);
-      originY = pad;
-      for (const label of labels) {
-        if (label.classList.contains("bar") || label.classList.contains("houses")) continue;
-        label.style.position = "relative";
-        label.style.width = "100%";
-        label.style.maxWidth = "100%";
-        label.style.left = "";
-        label.style.right = "";
-        label.style.top = "";
-      }
-    }
+    const side = space.dataset.side || spaceSide(Number(space.dataset.space));
+    const along = side === "left" || side === "right" ? box.height : box.width;
+    const step = n > 1 ? Math.min(size * 0.62, Math.max(10, (along - size - 4) / (n - 1))) : 0;
+    const cluster = size + step * (n - 1);
+    const hang = size / 2 + 3;
     pieces.forEach((piece, i) => {
-      const col = n <= 4 && n > 1 ? i % 2 : i;
-      const row = n <= 4 && n > 1 ? Math.floor(i / 2) : 0;
       piece.style.width = `${size}px`;
       piece.style.height = `${size}px`;
-      piece.style.left = `${originX + col * stepX}px`;
-      piece.style.top = `${originY + row * stepY}px`;
-      if (n >= 5) piece.style.transform = `rotate(${(i - (n - 1) / 2) * 8}deg)`;
-      else piece.style.transform = "";
+      piece.style.transform = n >= 5 ? `rotate(${(i - (n - 1) / 2) * 8}deg)` : "";
+      if (side === "bottom") {
+        piece.style.left = `${(box.width - cluster) / 2 + i * step}px`;
+        piece.style.top = `${-hang}px`;
+      } else if (side === "top") {
+        piece.style.left = `${(box.width - cluster) / 2 + i * step}px`;
+        piece.style.top = `${box.height - size + hang}px`;
+      } else if (side === "left") {
+        piece.style.left = `${box.width - size + hang}px`;
+        piece.style.top = `${(box.height - cluster) / 2 + i * step}px`;
+      } else {
+        piece.style.left = `${-hang}px`;
+        piece.style.top = `${(box.height - cluster) / 2 + i * step}px`;
+      }
     });
   }
+}
+
+function placeCornerTokens(space, box, pieces, copy) {
+  const n = pieces.length;
+  const size = 34;
+  const index = Number(space.dataset.space);
+  const hang = size / 2 + 2;
+  if (copy) {
+    copy.style.position = "absolute";
+    copy.style.width = `${Math.floor(box.width * 0.62)}px`;
+    copy.style.height = `${Math.floor(box.height * 0.7)}px`;
+    copy.style.left = "";
+    copy.style.right = "";
+    copy.style.top = "";
+    copy.style.bottom = "";
+    if (index === 0) {
+      copy.style.right = "4px";
+      copy.style.bottom = "3px";
+    } else if (index === 20) {
+      copy.style.left = "4px";
+      copy.style.top = "3px";
+    } else if (index === 30) {
+      copy.style.right = "4px";
+      copy.style.top = "3px";
+    } else {
+      copy.style.left = "4px";
+      copy.style.bottom = "3px";
+    }
+  }
+  const step = n > 1 ? Math.min(14, Math.max(8, (Math.min(box.width, box.height) - size) / Math.max(1, n - 1))) : 0;
+  pieces.forEach((piece, i) => {
+    piece.style.width = `${size}px`;
+    piece.style.height = `${size}px`;
+    piece.style.transform = "";
+    if (index === 0) {
+      piece.style.left = `${4 + i * step}px`;
+      piece.style.top = `${-hang}px`;
+    } else if (index === 20) {
+      piece.style.left = `${box.width - size - 4 - i * step}px`;
+      piece.style.top = `${box.height - size + hang}px`;
+    } else if (index === 30) {
+      piece.style.left = `${-hang}px`;
+      piece.style.top = `${box.height - size - 4 - i * step}px`;
+    } else {
+      piece.style.left = `${box.width - size + hang}px`;
+      piece.style.top = `${4 + i * step}px`;
+    }
+  });
 }
 
 function placeJailTokens(space, box) {
@@ -722,11 +775,20 @@ function placeJailTokens(space, box) {
 function clampSpaceText() {
   for (const space of boardEl.querySelectorAll(".space")) {
     const sr = space.getBoundingClientRect();
+    const cs = getComputedStyle(space);
+    const inset = {
+      left: sr.left + (parseFloat(cs.paddingLeft) || 0) + 1,
+      right: sr.right - (parseFloat(cs.paddingRight) || 0) - 1,
+      top: sr.top + (parseFloat(cs.paddingTop) || 0) + 1,
+      bottom: sr.bottom - (parseFloat(cs.paddingBottom) || 0) - 1,
+    };
     const nodes = [...space.querySelectorAll(".nm, .pr, .corner-copy")].filter((el) => !el.classList.contains("rent") && !el.classList.contains("utility") && !el.classList.contains("mortgaged"));
     let guard = 0;
     while (guard++ < 16) {
       let overflow = false;
       for (const el of nodes) {
+        const er = el.getBoundingClientRect();
+        if (er.width > 0.5 && er.height > 0.5 && (er.left < inset.left || er.right > inset.right || er.top < inset.top || er.bottom > inset.bottom)) overflow = true;
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         let node = walker.nextNode();
         while (node) {
@@ -735,18 +797,33 @@ function clampSpaceText() {
             range.selectNodeContents(node);
             for (const r of range.getClientRects()) {
               if (r.width < 0.5 || r.height < 0.5) continue;
-              if (r.left < sr.left + 1 || r.right > sr.right - 1 || r.top < sr.top + 1 || r.bottom > sr.bottom - 1) overflow = true;
+              if (r.left < inset.left || r.right > inset.right || r.top < inset.top || r.bottom > inset.bottom) overflow = true;
             }
           }
           node = walker.nextNode();
         }
       }
       if (!overflow) break;
-      if (space.querySelector(".piece") && !space.classList.contains("corner")) break;
       for (const el of nodes) {
         const size = parseFloat(getComputedStyle(el).fontSize) || 12;
         el.style.fontSize = `${Math.max(11, size - 0.5)}px`;
       }
+    }
+    const price = space.querySelector(".pr");
+    const nm = space.querySelector(".nm");
+    const glyph = space.querySelector(".glyph");
+    let clear = 0;
+    while (price && nm && clear++ < 12) {
+      const pr = price.getBoundingClientRect();
+      if (pr.bottom <= inset.bottom && pr.top >= inset.top) break;
+      const size = parseFloat(getComputedStyle(nm).fontSize) || 12;
+      if (size > 11) nm.style.fontSize = `${size - 0.5}px`;
+      else if (glyph) {
+        const g = glyph.getBoundingClientRect();
+        if (g.height <= 12) break;
+        glyph.style.width = `${Math.max(12, g.width - 2)}px`;
+        glyph.style.height = `${Math.max(12, g.height - 2)}px`;
+      } else break;
     }
   }
 }
@@ -766,10 +843,15 @@ function railroadDisplayName(sp, form) {
   return sp.name;
 }
 
-function boardDisplayName(sp) {
-  if (sp.type === "railroad") return railroadDisplayName(sp, "full");
-  if (sp.type === "street") return sp.name;
+function uiName(sp) {
+  if (!sp) return "";
+  if (sp.type === "railroad") return railroadDisplayName(sp, railForm);
+  if (sp.type === "street") return streetForm === "bare" ? streetBareName(sp.name) : sp.name;
   return sp.name;
+}
+
+function boardDisplayName(sp) {
+  return uiName(sp);
 }
 
 function spaceNameHtml(name) {
@@ -797,19 +879,18 @@ function buildingMarks(houses) {
 }
 
 function fitSpaceText() {
-  for (const nm of boardEl.querySelectorAll(".nm, .corner-copy .pr")) {
-    nm.style.fontSize = "16px";
-    const space = nm.closest(".space");
-    if (space?.querySelector(".piece")) continue;
-    const words = [...nm.querySelectorAll(".nw")];
+  for (const nm of boardEl.querySelectorAll(".nm")) shrinkNameToFit(nm);
+  for (const pr of boardEl.querySelectorAll(".corner-copy .pr")) {
+    pr.style.fontSize = "16px";
+    const words = [...pr.querySelectorAll(".nw")];
     if (!words.length) continue;
     let size = 16;
     let guard = 0;
-    const limit = nm.clientWidth || nm.parentElement?.clientWidth || 40;
+    const limit = pr.clientWidth || pr.parentElement?.clientWidth || 40;
     while (guard++ < 28 && words.some((word) => word.getBoundingClientRect().width > limit + 0.5)) {
       if (size <= 11) break;
       size -= 0.5;
-      nm.style.fontSize = `${size}px`;
+      pr.style.fontSize = `${size}px`;
     }
   }
 }
@@ -847,7 +928,7 @@ function renderBoard() {
       const visiting = here.filter((p) => !p.inJail);
       face = `<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
     } else if (corner) {
-      face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.shortName)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else {
       face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
         ${spaceGlyph(sp)}
@@ -857,7 +938,7 @@ function renderBoard() {
         <span class="tokens" data-count="${here.length}">${tokens}</span>`;
     }
     cells.push(`
-      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${face}
         ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
@@ -866,24 +947,52 @@ function renderBoard() {
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
       <div class="city-plate" aria-hidden="true">
-        <svg viewBox="0 0 320 220" role="presentation">
-          <rect x="18" y="78" width="54" height="92" rx="4" fill="#d7c4a3"/>
-          <rect x="82" y="48" width="70" height="122" rx="4" fill="#c9b08a"/>
-          <rect x="164" y="64" width="58" height="106" rx="4" fill="#e4d3b0"/>
-          <rect x="232" y="36" width="68" height="134" rx="4" fill="#b08968"/>
-          <rect x="30" y="92" width="12" height="14" fill="#f4efe4"/>
-          <rect x="50" y="92" width="12" height="14" fill="#f4efe4"/>
-          <rect x="96" y="64" width="14" height="16" fill="#fffaf2"/>
-          <rect x="122" y="64" width="14" height="16" fill="#fffaf2"/>
-          <rect x="96" y="92" width="14" height="16" fill="#fffaf2"/>
-          <rect x="122" y="92" width="14" height="16" fill="#fffaf2"/>
-          <rect x="176" y="80" width="12" height="14" fill="#fffaf2"/>
-          <rect x="198" y="80" width="12" height="14" fill="#fffaf2"/>
-          <rect x="248" y="54" width="14" height="16" fill="#f7f1e6"/>
-          <rect x="272" y="54" width="14" height="16" fill="#f7f1e6"/>
-          <path d="M82 48 L117 18 L152 48" fill="#8c4a32"/>
-          <path d="M232 36 L266 8 L300 36" fill="#6b3a2a"/>
-          <rect x="0" y="168" width="320" height="18" fill="#6e8f62"/>
+        <svg viewBox="0 0 360 200" role="presentation">
+          <rect x="0" y="0" width="360" height="200" rx="18" fill="#7eb6d9"/>
+          <circle cx="292" cy="38" r="18" fill="#f4d27a"/>
+          <ellipse cx="70" cy="42" rx="28" ry="12" fill="#eef6fb"/>
+          <ellipse cx="92" cy="42" rx="18" ry="10" fill="#eef6fb"/>
+          <rect x="18" y="118" width="52" height="46" rx="3" fill="#f3e0c4"/>
+          <path d="M14 118 L44 92 L74 118" fill="#c45c3e"/>
+          <rect x="28" y="130" width="12" height="14" fill="#7eb6d9"/>
+          <rect x="48" y="130" width="12" height="14" fill="#7eb6d9"/>
+          <rect x="78" y="86" width="70" height="78" rx="3" fill="#efe2c8"/>
+          <path d="M72 86 L113 52 L154 86" fill="#8c3f2c"/>
+          <rect x="90" y="100" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="122" y="100" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="90" y="126" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="122" y="126" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="104" y="146" width="18" height="18" fill="#6b3a2a"/>
+          <rect x="168" y="48" width="78" height="116" rx="4" fill="#d9c09a"/>
+          <rect x="168" y="36" width="78" height="16" rx="3" fill="#9b2226"/>
+          <rect x="198" y="22" width="18" height="16" fill="#9b2226"/>
+          <rect x="180" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="180" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="180" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="196" y="136" width="22" height="28" fill="#5c3a1e"/>
+          <rect x="258" y="100" width="58" height="64" rx="3" fill="#f0d7b0"/>
+          <path d="M252 100 L287 74 L322 100" fill="#b5523a"/>
+          <rect x="270" y="114" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="292" y="114" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="86" y="148" width="8" height="18" fill="#6b4a28"/>
+          <circle cx="90" cy="140" r="16" fill="#2f7d4a"/>
+          <rect x="318" y="146" width="8" height="20" fill="#6b4a28"/>
+          <circle cx="322" cy="136" r="18" fill="#3d8f55"/>
+          <rect x="0" y="164" width="360" height="36" fill="#5d6a58"/>
+          <rect x="0" y="176" width="360" height="16" fill="#4a463c"/>
+          <rect x="20" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="70" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="120" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="170" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="220" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="270" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="320" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
         </svg>
       </div>
       <h2>LANDLORD</h2>
@@ -1053,7 +1162,7 @@ function renderPlayers() {
         const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
         const prop = state.props[i];
         const mark = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses}h` : prop.mortgaged ? "Mort" : money(sp.price);
-        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${escapeAttr(sp.shortName)}</b><em>${mark}</em></button>`;
+        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${escapeAttr(uiName(sp))}</b><em>${mark}</em></button>`;
       }).join("")
       : `<span class="owned-empty">No properties yet</span>`;
     strip.hidden = owned.length === 0;
@@ -1893,5 +2002,5 @@ window.addEventListener("landlord-card-revealed", () => {
 });
 
 if (new URLSearchParams(location.search).get("showcase") === "1") {
-  import("./showcase.js?v=polish9x").then((mod) => mod.runShowcase());
+  import("./showcase.js?v=polish9y").then((mod) => mod.runShowcase());
 }

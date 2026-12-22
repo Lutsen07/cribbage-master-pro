@@ -1,6 +1,6 @@
-import { playSound } from "./audio.js?v=polish9x";
-import { castSvg, shortFor } from "./cast.js?v=polish9x";
-import { SPACES, GROUPS } from "./data.js?v=polish9x";
+import { playSound } from "./audio.js?v=polish9y";
+import { castSvg, shortFor } from "./cast.js?v=polish9y";
+import { SPACES, GROUPS } from "./data.js?v=polish9y";
 
 let shortTimer = 0;
 let shortRetry = 0;

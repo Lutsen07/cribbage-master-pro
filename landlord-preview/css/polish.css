@@ -47,7 +47,14 @@
   overflow-wrap: normal;
   word-break: keep-all;
   hyphens: none;
+  max-width: 100%;
 }
+.space[data-side="top"] { padding-bottom: 18px; }
+.space[data-side="top"] .glyph { width: 18px; height: 18px; }
+.space[data-side="left"] { padding-right: 16px; }
+.space[data-side="right"] { padding-left: 16px; }
+.space[data-side="bottom"] { padding-top: 8px; }
+.board, .board-slot, .stage { overflow: visible; }
 .space .nw { display: inline-block; white-space: nowrap; }
 .own.flag {
   position: absolute;
@@ -95,14 +102,16 @@
 .city-plate {
   position: absolute;
   left: 50%;
-  top: 46%;
-  width: min(280px, 70%);
-  transform: translate(-50%, -50%);
-  opacity: 0.42;
+  top: auto;
+  bottom: 7%;
+  width: 50%;
+  max-height: 42%;
+  transform: translateX(-50%);
+  opacity: 0.86;
   pointer-events: none;
   z-index: 0;
 }
-.city-plate svg { width: 100%; height: auto; display: block; }
+.city-plate svg { width: 100%; height: auto; max-height: 100%; display: block; border-radius: 16px; }
 .center-tools {
   position: absolute;
   top: 4px;
@@ -703,7 +712,8 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 .space.corner .jail-layout .tokens { display: contents; }
 .corner-copy .glyph.big { width: 14px; height: 14px; }
 .space .tokens { display: contents; }
-.space .piece { z-index: 4; }
+.space .piece { z-index: 8; pointer-events: none; }
+.space { overflow: visible; }
 .piece.jailed { outline: 2px solid #1c1915; }
 .space .piece, .space .tok {
   opacity: 1;
@@ -747,7 +757,19 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   box-shadow: 0 2px 0 rgba(0,0,0,0.16);
 }
 .mini-deed .deed-band { display: none; }
-.mini-deed b { font-size: 13px; padding: 4px 6px 0; }
+.mini-deed b {
+  font-size: 13px;
+  padding: 4px 6px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.15;
+  max-height: 2.6em;
+}
 .mini-deed em { font-style: normal; color: #5c564c; padding: 0 6px; }
 .set-pips { display: inline-flex; gap: 2px; align-items: center; margin-right: 4px; }
 .set-pip {

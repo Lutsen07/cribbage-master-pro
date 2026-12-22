@@ -984,7 +984,7 @@ function ownedSwatches(playerId) {
 function renderPlayers() {
   const focus = focusPlayer();
   playersEl.innerHTML = state.players.map((p) => `
-    <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
+    <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out cracked" : ""}" data-player="${p.id}">
       <span class="chip-piece" style="background:${p.color}">${tokenSvg(p.token)}</span>
       <span class="chip-name">${escapeAttr(p.name)}</span>
       <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${shownCash(p)}${cashFlash[p.id] && cashHold[p.id] == null ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>

@@ -766,7 +766,7 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 #game[hidden],
 #game[hidden] *,
 .land-label[hidden] { animation: none !important; }
-.fx-deed, .fx-note, .fx-coin, .fx-house, .fx-hotel, .fx-go, .fx-stamp, .fx-auction, .fx-flip, .fx-bars, .fx-spark, .fx-puff, .fx-hop, .fx-hop-shadow {
+.fx-deed, .fx-note, .fx-coin, .fx-house, .fx-hotel, .fx-go, .fx-stamp, .fx-auction, .fx-flip, .fx-bars, .fx-spark, .fx-puff, .fx-hop, .fx-hop-shadow, .fx-out {
   position: fixed; z-index: 18; pointer-events: none;
 }
 .fx-deed {
@@ -1048,9 +1048,27 @@ body.jail-cam::after {
 .actions.auction-live { animation: auction-slide 0.45s cubic-bezier(.2,.9,.2,1); }
 @keyframes auction-slide { from { transform: translateX(36px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
 .fx-confetti { z-index: 60; position: absolute; }
-.prow.cracked { filter: grayscale(1); animation: crack 0.5s cubic-bezier(.2,.8,.2,1); }
+.prow.cracked { filter: grayscale(1); animation: crack 0.5s cubic-bezier(.2,.8,.2,1); position: relative; }
+.prow.cracked::after {
+  content: "";
+  position: absolute; inset: 8px 18px auto auto; width: 28px; height: 28px;
+  background:
+    linear-gradient(135deg, transparent 46%, #1c1915 47%, #1c1915 53%, transparent 54%),
+    linear-gradient(45deg, transparent 46%, #1c1915 47%, #1c1915 53%, transparent 54%);
+  opacity: 0.55; pointer-events: none;
+}
 @keyframes crack { 30% { transform: translateX(-3px) rotate(-2deg); } 60% { transform: translateX(3px) rotate(2deg); } }
-body.game-over .short-layer, body.game-over .land-label, body.game-over .toast, body.game-over .fx-layer { display: none !important; }
+.fx-out {
+  position: fixed; left: 50%; top: 42%; z-index: 27; pointer-events: none;
+  min-width: 240px; padding: 16px 22px; text-align: center;
+  background: linear-gradient(#3a342c, #1a1612); color: #f4efe4;
+  border: 3px solid #e9c46a; border-radius: 14px;
+  box-shadow: 0 12px 0 rgba(0,0,0,0.28);
+  display: grid; gap: 4px;
+}
+.fx-out strong { font-size: 28px; }
+.fx-out span { font-size: 15px; color: #e9c46a; }
+body.game-over .short-layer, body.game-over .land-label, body.game-over .toast, body.game-over .fx-layer, body.game-over .fx-out { display: none !important; }
 body.fewer-motion .fx-layer, body.fewer-motion .short-layer, body.fewer-motion .victory-fx { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .piece-bob, .dice-stage.tumbling .cube, .fx-cardflip, .fx-flip-inner { animation: none; }

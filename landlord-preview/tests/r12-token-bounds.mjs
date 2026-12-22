@@ -33,6 +33,23 @@ async function inspect(page) {
           bad.push({ space: space.dataset.space, reason: "covers-label", text: el.textContent.trim() });
         }
       }
+      const walker = document.createTreeWalker(space, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        if (node.textContent.trim() && !node.parentElement.closest(".piece")) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            if (r.width < 0.5 || r.height < 0.5) continue;
+            const topRowPrice = space.dataset.side === "top" && node.parentElement.closest(".pr");
+            const gap = topRowPrice ? 2 : 0.5;
+            if (pr.left < r.right - gap && pr.right > r.left + gap && pr.top < r.bottom - gap && pr.bottom > r.top + gap) {
+              bad.push({ space: space.dataset.space, reason: "covers-text", text: node.textContent.trim() });
+            }
+          }
+        }
+        node = walker.nextNode();
+      }
       for (const item of ui) {
         if (pr.left < item.right - 0.5 && pr.right > item.left + 0.5 && pr.top < item.bottom - 0.5 && pr.bottom > item.top + 0.5) {
           bad.push({ space: space.dataset.space, reason: "covers-center", ui: item.name });

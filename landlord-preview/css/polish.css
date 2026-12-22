@@ -56,7 +56,10 @@
 .space[data-side="right"]:not(.corner):not([data-kind="street"]) { padding-left: 28px; }
 .space[data-kind="street"][data-side="bottom"] { padding-top: 28px; }
 .space[data-side="bottom"]:not(.corner):not([data-kind="street"]) { justify-content: flex-end; padding-bottom: 2px; }
-.space[data-side="top"]:not(.corner):not([data-kind="street"]) { justify-content: flex-start; padding-top: 2px; padding-bottom: 26px; }
+.space[data-side="top"]:not(.corner):not([data-kind="street"]) { justify-content: flex-start; padding-top: 1px; padding-bottom: 28px; }
+.space[data-side="top"]:not(.corner):not([data-kind="street"]) .nm,
+.space[data-side="top"]:not(.corner):not([data-kind="street"]) .pr { line-height: 1; }
+.space[data-side="top"]:not(.corner):not([data-kind="street"]) .pr { font-size: 12px; }
 .space:not([data-kind="street"]) .houses { display: none; }
 .space:not(.corner):not([data-kind="street"]) .glyph { width: 28px; height: 28px; }
 @media (max-height: 700px) {
@@ -685,15 +688,16 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 1px;
   min-width: 0;
   z-index: 2;
   pointer-events: none;
 }
 .glyph.big { width: 18px; height: 18px; }
-.corner-copy { overflow: hidden; }
-.corner-copy .nm, .corner-copy .pr { font-size: 13px; line-height: 1.05; max-width: 100%; }
+.corner-copy { overflow: visible; }
+.corner-copy .nm, .corner-copy .pr { font-size: 12px; line-height: 1; max-width: 100%; }
+.space.corner .glyph, .space.corner .glyph.big { width: 20px; height: 20px; }
 .jail-layout { position: absolute; inset: 0; display: grid; grid-template-columns: 10px 1fr; grid-template-rows: 1fr 38px; }
 .jail-box {
   grid-column: 2;

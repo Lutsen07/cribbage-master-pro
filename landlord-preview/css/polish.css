@@ -421,6 +421,68 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
 }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 16; }
 .overlay { z-index: 30; }
+.deed-popup { width: min(340px, 100%); padding: 12px; }
+.deed-popup .sheet-body { overflow: hidden; }
+.deed-card {
+  width: 300px;
+  max-width: 100%;
+  margin: 0 auto;
+  background: #fffaf2;
+  border: 2px solid #1c1915;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 0 rgba(0,0,0,0.12);
+}
+.deed-card-band { height: 28px; }
+.deed-card h2 { margin: 8px 10px 0; font-size: 18px; text-align: center; }
+.deed-card-price { margin: 2px 10px 6px; text-align: center; font-weight: 800; }
+.deed-card table { width: 100%; font-size: 13px; }
+.deed-card td { padding: 2px 10px; }
+.deed-cash { margin: 8px 0 0; text-align: center; font-weight: 800; font-size: 16px; }
+.deed-popup .sheet-foot button { min-height: 52px; }
+.auction-popup { width: min(520px, 100%); }
+.auction-body { display: flex; gap: 12px; align-items: center; justify-content: center; }
+.auction-side { min-width: 140px; font-weight: 800; }
+.auction-bidder { margin: 0 0 6px; font-size: 20px; }
+.auction-bid { margin: 0; font-size: 16px; }
+.card-popup { width: min(340px, 100%); background: transparent; padding: 0; }
+.play-card {
+  width: 300px;
+  max-width: 100%;
+  margin: 0 auto;
+  min-height: 280px;
+  background: #fffaf2;
+  border: 3px solid #1c1915;
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 0 rgba(0,0,0,0.16);
+}
+.play-card header {
+  padding: 10px 12px;
+  text-align: center;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fffaf2;
+}
+.play-card.chance header { background: #c0392b; }
+.play-card.chest header { background: #1f6feb; }
+.play-card-icon {
+  margin: 16px auto 8px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 36px;
+  font-weight: 800;
+  background: #f4efe4;
+  border: 2px solid #1c1915;
+}
+.play-card p { margin: 8px 16px 18px; text-align: center; font-size: 18px; font-weight: 700; }
+.card-popup .sheet-foot { padding: 10px 0 0; background: transparent; }
 .fx-bit {
   position: fixed; z-index: 12; font-weight: 800; color: #1c1915;
   background: linear-gradient(#f6d98a, #d4a017); border-radius: 999px; padding: 10px 14px;

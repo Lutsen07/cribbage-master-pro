@@ -1174,11 +1174,15 @@ function render() {
   } else if (state.phase === "buy" && state.pending?.spaceIndex != null) {
     hideShort();
     showBuyDeed(state.pending.spaceIndex);
+  } else if (state.phase === "auction" && state.auction) {
+    hideShort();
+    showAuctionDeed();
   }
-  else if (overlayEl.dataset.buy) {
+  else if (overlayEl.dataset.buy || overlayEl.dataset.auction) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
+    delete overlayEl.dataset.auction;
   }
   if (state.phase === "gameover") {
     document.body.classList.add("game-over");
@@ -1204,6 +1208,34 @@ function render() {
   placeLandingLabel();
 }
 
+function deedCardHtml(index) {
+  const sp = SPACES[index];
+  const prop = state.props[index];
+  const group = sp.group ? GROUPS[sp.group] : null;
+  const band = group ? group.color : "#5d6d7e";
+  let rows = `<tr><td>Price</td><td>${money(sp.price)}</td></tr>`;
+  if (sp.type === "street") {
+    rows += `<tr><td>Rent</td><td>${money(sp.rents[0])}</td></tr>`;
+    rows += `<tr><td>Rent with color set</td><td>${money(sp.rents[0] * 2)}</td></tr>`;
+    for (let h = 1; h <= 4; h++) rows += `<tr><td>Rent with ${h} house${h > 1 ? "s" : ""}</td><td>${deedMoney(sp.rents[h])}</td></tr>`;
+    rows += `<tr><td>Rent with hotel</td><td>${deedMoney(sp.rents[5])}</td></tr>`;
+    rows += `<tr><td>House / hotel cost</td><td>${money(sp.houseCost)}</td></tr>`;
+  } else if (sp.type === "railroad") {
+    for (let n = 0; n < 4; n++) rows += `<tr><td>${n + 1} railroad${n ? "s" : ""}</td><td>${money(RULES.railroadRents[n])}</td></tr>`;
+  } else {
+    rows += `<tr><td>One utility</td><td>4× dice</td></tr>`;
+    rows += `<tr><td>Both utilities</td><td>10× dice</td></tr>`;
+  }
+  rows += `<tr><td>Mortgage</td><td>${money(sp.mortgage)}</td></tr>`;
+  if (prop?.mortgaged) rows += `<tr><td>Mortgaged</td><td>Yes</td></tr>`;
+  return `<article class="deed-card" data-deed-card="${index}">
+    <div class="deed-card-band" style="background:${band}"></div>
+    <h2>${escapeAttr(sp.name)}</h2>
+    <p class="deed-card-price">${money(sp.price)}</p>
+    <table>${rows}</table>
+  </article>`;
+}
+
 function showBuyDeed(index) {
   const sp = SPACES[index];
   const p = current();
@@ -1211,12 +1243,12 @@ function showBuyDeed(index) {
   const canBuy = p.cash >= price;
   overlayEl.hidden = false;
   overlayEl.dataset.buy = "1";
+  delete overlayEl.dataset.auction;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky" data-buy-deed="${index}">
+    <div class="sheet sheet-sticky deed-popup" data-buy-deed="${index}">
       <div class="sheet-body">
-        <h2>Title deed</h2>
-        <p>${escapeAttr(sp.name)} is unowned.</p>
-        <p>Printed price ${money(price)}. Your cash ${money(p.cash)}.</p>
+        ${deedCardHtml(index)}
+        <p class="deed-cash">Your cash ${money(p.cash)}</p>
         ${canBuy ? "" : `<p>Not enough cash to buy. Raise cash by mortgaging or selling houses, or send it to auction.</p>`}
       </div>
       <div class="sheet-foot">
@@ -1229,14 +1261,41 @@ function showBuyDeed(index) {
   `;
 }
 
+function showAuctionDeed() {
+  const index = state.auction.spaceIndex;
+  const actor = state.players.find((x) => x.id === auctionActorId(state));
+  overlayEl.hidden = false;
+  overlayEl.dataset.auction = "1";
+  delete overlayEl.dataset.buy;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}">
+      <div class="sheet-body auction-body">
+        ${deedCardHtml(index)}
+        <div class="auction-side">
+          <p class="auction-bidder">${escapeAttr(actor?.name || "Bidder")}</p>
+          <p class="auction-bid">Current bid ${money(state.auction.highBid)}</p>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" data-act="bid" data-amount="${state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement}">Bid ${money(state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement)}</button>
+        <button type="button" data-act="auctionPass">Pass</button>
+      </div>
+    </div>
+  `;
+}
+
 function showCard(cardId) {
   const card = cardById(cardId);
+  const chance = card.deck === "chance";
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky" data-card="${card.deck}">
+    <div class="sheet sheet-sticky card-popup" data-card="${card.deck}">
       <div class="sheet-body">
-        <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
-        <p>${escapeAttr(card.text)}</p>
+        <article class="play-card ${chance ? "chance" : "chest"}">
+          <header>${chance ? "Chance" : "Community Chest"}</header>
+          <div class="play-card-icon" aria-hidden="true">${chance ? "?" : "▣"}</div>
+          <p>${escapeAttr(card.text)}</p>
+        </article>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" data-act="ackCard">Continue</button>

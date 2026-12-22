@@ -45,6 +45,24 @@ const buy = await page.evaluate(() => ({
   landHidden: document.getElementById("land-label")?.hidden,
 }));
 if (/Player 1, buy/.test(buy.prompt)) throw new Error("buy prompt repeats event " + buy.prompt);
+if (/Bought /.test(buy.prompt)) throw new Error("buy prompt repeats purchase " + buy.prompt);
+
+await page.evaluate(() => {
+  const api = window.__landlord;
+  const s = api.getState();
+  s.phase = "auction";
+  s.pending = null;
+  s.auction = { spaceIndex: 3, reason: "declined", highBid: 0, highBidder: null, passed: [], order: s.players.map((p) => p.id), turn: 0, minBid: 10 };
+  api.redraw();
+});
+const auction = await page.evaluate(() => ({
+  prompt: document.getElementById("prompt")?.textContent || "",
+  land: document.getElementById("land-label")?.hidden ? "" : (document.getElementById("land-label")?.textContent || ""),
+}));
+if (auction.land !== "Auction for Baltic Avenue") throw new Error("auction label " + JSON.stringify(auction));
+if (/Auction for/.test(auction.prompt)) throw new Error("auction prompt repeats event " + auction.prompt);
+const collected = await page.evaluate(() => /collected \$/.test(document.body.innerText));
+if (collected) throw new Error("collected line still shown");
 
 await browser.close();
 console.log("PASS r12 prompt", start.prompt);

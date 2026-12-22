@@ -1424,9 +1424,13 @@ function render() {
     document.body.classList.remove("game-over");
     delete document.body.dataset.confetti;
   }
-  if (state.phase === "jail" && !moveAnim) {
+  if (state.phase === "auction" && state.auction && !moveAnim) {
     landLabelEl.hidden = false;
-    landLabelEl.textContent = landingMessage(state);
+    landLabelEl.textContent = `Auction for ${SPACES[state.auction.spaceIndex].name}`;
+    placeLandingLabel();
+  } else if (state.phase === "jail" && !moveAnim) {
+    landLabelEl.hidden = false;
+    landLabelEl.textContent = "In Jail";
     placeLandingLabel();
   } else {
     paintLandingLabel();

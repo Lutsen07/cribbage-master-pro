@@ -49,14 +49,18 @@
   hyphens: none;
   max-width: 100%;
 }
-.space[data-side="top"] { padding-bottom: 30px; }
-.space[data-side="top"] .glyph { width: 16px; height: 16px; }
-.space[data-side="left"] { padding-right: 30px; }
-.space[data-side="right"] { padding-left: 30px; }
-.space[data-side="bottom"] { padding-top: 30px; }
-.space[data-side="bottom"] .glyph, .space[data-side="left"] .glyph, .space[data-side="right"] .glyph { width: 16px; height: 16px; }
-@media (max-height: 820px) {
-  .space:not(.corner) .glyph { display: none; }
+.space[data-kind="street"][data-side="top"] { padding-bottom: 28px; }
+.space[data-kind="street"][data-side="left"],
+.space[data-side="left"]:not(.corner):not([data-kind="street"]) { padding-right: 28px; }
+.space[data-kind="street"][data-side="right"],
+.space[data-side="right"]:not(.corner):not([data-kind="street"]) { padding-left: 28px; }
+.space[data-kind="street"][data-side="bottom"] { padding-top: 28px; }
+.space[data-side="bottom"]:not(.corner):not([data-kind="street"]) { justify-content: flex-end; padding-bottom: 2px; }
+.space[data-side="top"]:not(.corner):not([data-kind="street"]) { justify-content: flex-start; padding-top: 2px; padding-bottom: 26px; }
+.space:not([data-kind="street"]) .houses { display: none; }
+.space:not(.corner):not([data-kind="street"]) .glyph { width: 28px; height: 28px; }
+@media (max-height: 700px) {
+  .space:not(.corner):not([data-kind="street"]) .glyph { width: 18px; height: 18px; }
 }
 .board, .board-slot, .stage { overflow: visible; }
 .space .nw { display: inline-block; white-space: nowrap; }
@@ -127,7 +131,6 @@
   pointer-events: auto;
 }
 .plaza-mid { position: relative; }
-.space:has(.piece):not(.corner) .glyph { width: 16px; height: 16px; }
 .center-tools button {
   width: 44px;
   height: 44px;

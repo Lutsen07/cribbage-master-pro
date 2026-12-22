@@ -562,11 +562,17 @@ function shrinkNameToFit(nm) {
   let size = 16;
   nm.style.fontSize = "16px";
   let guard = 0;
-  while (guard++ < 20 && !nameFits(nm) && size > 11) {
+  while (guard++ < 20 && !nameFits(nm) && size > 12) {
     size -= 0.5;
     nm.style.fontSize = `${size}px`;
   }
-  if (!nameFits(nm)) nm.style.letterSpacing = "-0.04em";
+  if (!nameFits(nm)) {
+    let tracking = -0.02;
+    while (tracking >= -0.08 && !nameFits(nm)) {
+      nm.style.letterSpacing = `${tracking}em`;
+      tracking -= 0.02;
+    }
+  }
 }
 
 function fitBoardNames() {
@@ -579,7 +585,10 @@ function fitBoardNames() {
     nm.style.letterSpacing = "";
     nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, "full"));
     nm.style.fontSize = "16px";
-    if (!nameFits(nm)) railForm = "rr";
+    if (!nameFits(nm)) {
+      shrinkNameToFit(nm);
+      if (!nameFits(nm)) railForm = "rr";
+    }
   }
   for (const space of rails) {
     const nm = space.querySelector(".nm");
@@ -646,7 +655,7 @@ function wholeWordsFit(el) {
 }
 
 function tokenSizeFor() {
-  return 26;
+  return 24;
 }
 
 function spaceSide(index) {
@@ -734,11 +743,66 @@ function placeStripTokens(space, box, pieces, side, size) {
     piece.style.left = `${clampInside(left, inset, box.width - size - inset)}px`;
     piece.style.top = `${clampInside(top, inset, box.height - size - inset)}px`;
   });
+  if (space.dataset.kind !== "street") parkTokensClearOfText(space, box, pieces, side, size);
+}
+
+function spaceTextRects(space) {
+  const rects = [];
+  const walker = document.createTreeWalker(space, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    if (node.textContent.trim() && !node.parentElement?.closest(".piece")) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.width > 0.5 && r.height > 0.5) rects.push(r);
+      }
+    }
+    node = walker.nextNode();
+  }
+  return rects;
+}
+
+function rectsOverlap(a, b, pad = 1) {
+  return a.left < b.right - pad && a.right > b.left + pad && a.top < b.bottom - pad && a.bottom > b.top + pad;
+}
+
+function parkTokensClearOfText(space, box, pieces, side, size) {
+  const texts = spaceTextRects(space);
+  if (!texts.length) return;
+  const hits = () => pieces.some((piece) => texts.some((text) => rectsOverlap(piece.getBoundingClientRect(), text)));
+  if (!hits()) return;
+  const inset = 2;
+  const n = pieces.length;
+  const along = side === "left" || side === "right" ? box.height : box.width;
+  const step = n > 1 ? Math.min(size * 0.5, Math.max(7, (along - size - inset * 2) / (n - 1))) : 0;
+  const cluster = size + step * (n - 1);
+  const starts = side === "left" || side === "right"
+    ? [inset, Math.max(inset, (box.height - cluster) / 2), Math.max(inset, box.height - cluster - inset)]
+    : [inset, Math.max(inset, (box.width - cluster) / 2), Math.max(inset, box.width - cluster - inset)];
+  for (const start of starts) {
+    pieces.forEach((piece, i) => {
+      if (side === "bottom") {
+        piece.style.left = `${clampInside(start + i * step, inset, box.width - size - inset)}px`;
+        piece.style.top = `${inset}px`;
+      } else if (side === "top") {
+        piece.style.left = `${clampInside(start + i * step, inset, box.width - size - inset)}px`;
+        piece.style.top = `${box.height - size - inset}px`;
+      } else if (side === "left") {
+        piece.style.left = `${box.width - size - inset}px`;
+        piece.style.top = `${clampInside(start + i * step, inset, box.height - size - inset)}px`;
+      } else {
+        piece.style.left = `${inset}px`;
+        piece.style.top = `${clampInside(start + i * step, inset, box.height - size - inset)}px`;
+      }
+    });
+    if (!hits()) return;
+  }
 }
 
 function placeCornerTokens(space, box, pieces, copy) {
   const n = pieces.length;
-  const size = 26;
+  const size = 24;
   const index = Number(space.dataset.space);
   const inset = 2;
   if (copy) {
@@ -789,7 +853,7 @@ function placeCornerTokens(space, box, pieces, copy) {
 }
 
 function placeJailTokens(space, box) {
-  const size = 26;
+  const size = 24;
   const zones = [
     { pieces: [...space.querySelectorAll('[data-zone="jail"] .piece')], host: space.querySelector(".jail-box") },
     { pieces: [...space.querySelectorAll('[data-zone="visit"] .piece')], host: space.querySelector(".jail-strip") },
@@ -848,7 +912,7 @@ function clampSpaceText() {
       if (!overflow) break;
       for (const el of nodes) {
         const size = parseFloat(getComputedStyle(el).fontSize) || 12;
-        el.style.fontSize = `${Math.max(11, size - 0.5)}px`;
+        el.style.fontSize = `${Math.max(12, size - 0.5)}px`;
       }
     }
     const price = space.querySelector(".pr");
@@ -859,12 +923,12 @@ function clampSpaceText() {
       const pr = price.getBoundingClientRect();
       if (pr.bottom <= inset.bottom && pr.top >= inset.top) break;
       const size = parseFloat(getComputedStyle(nm).fontSize) || 12;
-      if (size > 11) nm.style.fontSize = `${size - 0.5}px`;
+      if (size > 12) nm.style.fontSize = `${size - 0.5}px`;
       else if (glyph) {
         const g = glyph.getBoundingClientRect();
-        if (g.height <= 12) break;
-        glyph.style.width = `${Math.max(12, g.width - 2)}px`;
-        glyph.style.height = `${Math.max(12, g.height - 2)}px`;
+        if (g.height <= 20) break;
+        glyph.style.width = `${Math.max(20, g.width - 2)}px`;
+        glyph.style.height = `${Math.max(20, g.height - 2)}px`;
       } else break;
     }
   }
@@ -920,8 +984,27 @@ function buildingMarks(houses) {
   return Array.from({ length: houses }, () => `<span class="house" title="House"><i></i></span>`).join("");
 }
 
+function fitNonStreetName(nm) {
+  nm.style.letterSpacing = "";
+  nm.style.whiteSpace = "nowrap";
+  let size = 16;
+  nm.style.fontSize = "16px";
+  let guard = 0;
+  while (guard++ < 12 && nm.scrollWidth > nm.clientWidth + 0.5 && size > 12) {
+    size -= 0.5;
+    nm.style.fontSize = `${size}px`;
+  }
+  if (nm.scrollWidth <= nm.clientWidth + 0.5) return;
+  nm.style.whiteSpace = "normal";
+  shrinkNameToFit(nm);
+}
+
 function fitSpaceText() {
   for (const nm of boardEl.querySelectorAll(".nm")) shrinkNameToFit(nm);
+  for (const space of boardEl.querySelectorAll('.space:not(.corner):not([data-kind="street"])')) {
+    const nm = space.querySelector(".nm");
+    if (nm) fitNonStreetName(nm);
+  }
   for (const pr of boardEl.querySelectorAll(".corner-copy .pr")) {
     pr.style.fontSize = "16px";
     const words = [...pr.querySelectorAll(".nw")];
@@ -930,7 +1013,7 @@ function fitSpaceText() {
     let guard = 0;
     const limit = pr.clientWidth || pr.parentElement?.clientWidth || 40;
     while (guard++ < 28 && words.some((word) => word.getBoundingClientRect().width > limit + 0.5)) {
-      if (size <= 11) break;
+      if (size <= 12) break;
       size -= 0.5;
       pr.style.fontSize = `${size}px`;
     }

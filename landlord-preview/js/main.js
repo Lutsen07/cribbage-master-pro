@@ -428,7 +428,7 @@ function skipMove() {
 
 function paintLandingLabel() {
   if (!landLabelEl) return;
-  if (!landing || moveAnim || pendingMove || tumbleTimer || cardHold || cardFlipPending()) {
+  if (!landing || moveAnim || pendingMove || tumbleTimer || cardHold || cardFlipPending() || state?.phase === "card") {
     landLabelEl.hidden = true;
     return;
   }
@@ -669,7 +669,7 @@ function fitTokens() {
       const placedW = size + stepX * (cols - 1);
       const placedH = size + stepY * (rows - 1);
       originX = Math.max(pad, (box.width - placedW) / 2);
-      originY = Math.max(pad, box.height - placedH - pad);
+      originY = pad;
       for (const label of labels) {
         if (label.classList.contains("bar") || label.classList.contains("houses")) continue;
         label.style.position = "relative";

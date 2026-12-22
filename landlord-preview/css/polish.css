@@ -105,13 +105,16 @@
 .city-plate svg { width: 100%; height: auto; display: block; }
 .center-tools {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   gap: 6px;
   z-index: 6;
   pointer-events: auto;
 }
+.plaza-mid { position: relative; }
+.space:has(.piece):not(.corner) .glyph { width: 16px; height: 16px; }
 .center-tools button {
   width: 44px;
   height: 44px;

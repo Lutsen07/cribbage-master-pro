@@ -14,7 +14,7 @@ import {
   cardById,
   SAVE_VERSION,
   SCHEMA_VERSION,
-} from "./data.js?v=live3-rent";
+} from "./data.js?v=polish9x";
 
 export { SAVE_VERSION, SCHEMA_VERSION };
 

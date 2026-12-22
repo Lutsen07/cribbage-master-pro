@@ -45,17 +45,11 @@ async function inspect(page) {
       const tokenArea = Math.max(1, pr.width * pr.height);
       const overlapArea = Math.max(0, insideW) * Math.max(0, insideH);
       const corner = cornerSet.has(p.position);
-      if (!corner && overlapArea / tokenArea < 0.35) {
-        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, ratio: overlapArea / tokenArea, pr: { w: pr.width, h: pr.height }, sr: { w: sr.width, h: sr.height } });
+      if (pr.left < sr.left - 0.5 || pr.right > sr.right + 0.5 || pr.top < sr.top - 0.5 || pr.bottom > sr.bottom + 0.5) {
+        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, corner });
       }
-      if (corner && overlapArea / tokenArea < 0.35) {
-        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, ratio: overlapArea / tokenArea });
-      }
-      if (pr.width < 29.5 || pr.height < 29.5) {
+      if (pr.width < 23.5 || pr.height < 23.5 || pr.width > 28.5 || pr.height > 28.5) {
         bad.push({ id: p.id, reason: "under-size", pos: p.position, w: pr.width, h: pr.height });
-      }
-      if (corner && pr.height < 33.5) {
-        bad.push({ id: p.id, reason: "corner-under-34", pos: p.position, h: pr.height });
       }
       for (const tr of textRects(space)) {
         if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {

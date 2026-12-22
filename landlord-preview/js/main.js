@@ -646,7 +646,7 @@ function wholeWordsFit(el) {
 }
 
 function tokenSizeFor() {
-  return 32;
+  return 26;
 }
 
 function spaceSide(index) {
@@ -698,40 +698,53 @@ function fitTokens() {
       continue;
     }
     const side = space.dataset.side || spaceSide(Number(space.dataset.space));
-    const along = side === "left" || side === "right" ? box.height : box.width;
-    const step = n > 1 ? Math.min(size * 0.62, Math.max(10, (along - size - 4) / (n - 1))) : 0;
-    const cluster = size + step * (n - 1);
-    const hang = size / 2 + 3;
-    pieces.forEach((piece, i) => {
-      piece.style.width = `${size}px`;
-      piece.style.height = `${size}px`;
-      piece.style.transform = n >= 5 ? `rotate(${(i - (n - 1) / 2) * 8}deg)` : "";
-      if (side === "bottom") {
-        piece.style.left = `${(box.width - cluster) / 2 + i * step}px`;
-        piece.style.top = `${-hang}px`;
-      } else if (side === "top") {
-        piece.style.left = `${(box.width - cluster) / 2 + i * step}px`;
-        piece.style.top = `${box.height - size + hang}px`;
-      } else if (side === "left") {
-        piece.style.left = `${box.width - size + hang}px`;
-        piece.style.top = `${(box.height - cluster) / 2 + i * step}px`;
-      } else {
-        piece.style.left = `${-hang}px`;
-        piece.style.top = `${(box.height - cluster) / 2 + i * step}px`;
-      }
-    });
+    placeStripTokens(space, box, pieces, side, size);
   }
+}
+
+function clampInside(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function placeStripTokens(space, box, pieces, side, size) {
+  const n = pieces.length;
+  const inset = 2;
+  const along = side === "left" || side === "right" ? box.height : box.width;
+  const step = n > 1 ? Math.min(size * 0.5, Math.max(7, (along - size - inset * 2) / (n - 1))) : 0;
+  const cluster = size + step * (n - 1);
+  pieces.forEach((piece, i) => {
+    piece.style.width = `${size}px`;
+    piece.style.height = `${size}px`;
+    piece.style.transform = "";
+    let left = inset;
+    let top = inset;
+    if (side === "bottom") {
+      left = (box.width - cluster) / 2 + i * step;
+      top = inset;
+    } else if (side === "top") {
+      left = (box.width - cluster) / 2 + i * step;
+      top = box.height - size - inset;
+    } else if (side === "left") {
+      left = box.width - size - inset;
+      top = (box.height - cluster) / 2 + i * step;
+    } else {
+      left = inset;
+      top = (box.height - cluster) / 2 + i * step;
+    }
+    piece.style.left = `${clampInside(left, inset, box.width - size - inset)}px`;
+    piece.style.top = `${clampInside(top, inset, box.height - size - inset)}px`;
+  });
 }
 
 function placeCornerTokens(space, box, pieces, copy) {
   const n = pieces.length;
-  const size = 34;
+  const size = 26;
   const index = Number(space.dataset.space);
-  const hang = size / 2 + 2;
+  const inset = 2;
   if (copy) {
     copy.style.position = "absolute";
     copy.style.width = `${Math.floor(box.width * 0.62)}px`;
-    copy.style.height = `${Math.floor(box.height * 0.7)}px`;
+    copy.style.height = `${Math.floor(box.height * 0.62)}px`;
     copy.style.left = "";
     copy.style.right = "";
     copy.style.top = "";
@@ -750,29 +763,33 @@ function placeCornerTokens(space, box, pieces, copy) {
       copy.style.bottom = "3px";
     }
   }
-  const step = n > 1 ? Math.min(14, Math.max(8, (Math.min(box.width, box.height) - size) / Math.max(1, n - 1))) : 0;
+  const step = n > 1 ? Math.min(12, Math.max(7, (Math.min(box.width, box.height) - size - inset * 2) / Math.max(1, n - 1))) : 0;
   pieces.forEach((piece, i) => {
     piece.style.width = `${size}px`;
     piece.style.height = `${size}px`;
     piece.style.transform = "";
+    let left = inset;
+    let top = inset;
     if (index === 0) {
-      piece.style.left = `${4 + i * step}px`;
-      piece.style.top = `${-hang}px`;
+      left = inset + i * step;
+      top = inset;
     } else if (index === 20) {
-      piece.style.left = `${box.width - size - 4 - i * step}px`;
-      piece.style.top = `${box.height - size + hang}px`;
+      left = box.width - size - inset - i * step;
+      top = box.height - size - inset;
     } else if (index === 30) {
-      piece.style.left = `${-hang}px`;
-      piece.style.top = `${box.height - size - 4 - i * step}px`;
+      left = inset;
+      top = box.height - size - inset - i * step;
     } else {
-      piece.style.left = `${box.width - size + hang}px`;
-      piece.style.top = `${4 + i * step}px`;
+      left = box.width - size - inset;
+      top = inset + i * step;
     }
+    piece.style.left = `${clampInside(left, inset, box.width - size - inset)}px`;
+    piece.style.top = `${clampInside(top, inset, box.height - size - inset)}px`;
   });
 }
 
 function placeJailTokens(space, box) {
-  const size = Math.max(34, Math.floor(Math.min(box.width, box.height) * 0.42));
+  const size = 26;
   const zones = [
     { pieces: [...space.querySelectorAll('[data-zone="jail"] .piece')], host: space.querySelector(".jail-box") },
     { pieces: [...space.querySelectorAll('[data-zone="visit"] .piece')], host: space.querySelector(".jail-strip") },

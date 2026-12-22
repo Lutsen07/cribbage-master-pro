@@ -49,11 +49,15 @@
   hyphens: none;
   max-width: 100%;
 }
-.space[data-side="top"] { padding-bottom: 18px; }
-.space[data-side="top"] .glyph { width: 18px; height: 18px; }
-.space[data-side="left"] { padding-right: 16px; }
-.space[data-side="right"] { padding-left: 16px; }
-.space[data-side="bottom"] { padding-top: 8px; }
+.space[data-side="top"] { padding-bottom: 30px; }
+.space[data-side="top"] .glyph { width: 16px; height: 16px; }
+.space[data-side="left"] { padding-right: 30px; }
+.space[data-side="right"] { padding-left: 30px; }
+.space[data-side="bottom"] { padding-top: 30px; }
+.space[data-side="bottom"] .glyph, .space[data-side="left"] .glyph, .space[data-side="right"] .glyph { width: 16px; height: 16px; }
+@media (max-height: 820px) {
+  .space:not(.corner) .glyph { display: none; }
+}
 .board, .board-slot, .stage { overflow: visible; }
 .space .nw { display: inline-block; white-space: nowrap; }
 .own.flag {

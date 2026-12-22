@@ -101,7 +101,7 @@ for (const [width, height] of sizes) {
   });
   if (sides.hits.length) throw new Error(`${width}x${height} token covers name/price ${JSON.stringify(sides.hits)}`);
   for (const token of sides.tokens) {
-    if (token.side !== "corner" && (token.w < 29.5 || token.w > 34.5 || token.h < 29.5 || token.h > 34.5)) {
+    if (token.w < 23.5 || token.w > 28.5 || token.h < 23.5 || token.h > 28.5) {
       throw new Error(`${width}x${height} token size ${JSON.stringify(token)}`);
     }
   }

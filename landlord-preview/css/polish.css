@@ -115,6 +115,20 @@
 }
 .plaza-mid { justify-content: center; align-items: center; overflow: visible; }
 .plaza-left .banner, .plaza-left .players, .plaza-left .prow { width: 100%; }
+.plaza-left .banner {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  align-items: center;
+}
+.plaza-left .banner .who,
+.plaza-left .banner .who + div {
+  overflow: visible;
+  line-height: 1.2;
+}
+.plaza-left .banner .who { font-size: 18px; }
+.plaza-left .banner .who + div { font-size: 16px; }
 .plaza-right { justify-content: flex-start; }
 .plaza-right .actions { flex: 0 0 auto; }
 .plaza-right .center-meta { margin-top: 4px; }

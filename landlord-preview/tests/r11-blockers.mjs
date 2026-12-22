@@ -50,11 +50,30 @@ for (const [width, height] of sizes) {
         pipRight: pips.length ? Math.round(Math.max(...pips.map((p) => p.right))) : null,
       };
     });
+    const banner = document.getElementById("banner");
+    const who = banner.querySelector(".who");
+    const sub = who?.nextElementSibling;
     return {
       playersH: players.height,
       rows,
+      banner: {
+        text: banner.innerText,
+        clientH: banner.clientHeight,
+        scrollH: banner.scrollHeight,
+        whoClientH: who?.clientHeight,
+        whoScrollH: who?.scrollHeight,
+        subClientH: sub?.clientHeight,
+        subScrollH: sub?.scrollHeight,
+        whoFont: who ? parseFloat(getComputedStyle(who).fontSize) : 0,
+        subFont: sub ? parseFloat(getComputedStyle(sub).fontSize) : 0,
+      },
     };
   });
+  if (layout.banner.scrollH > layout.banner.clientH + 1) throw new Error(`${width}x${height} banner clipped ${JSON.stringify(layout.banner)}`);
+  if (layout.banner.whoScrollH > layout.banner.whoClientH + 1 || layout.banner.subScrollH > layout.banner.subClientH + 1) {
+    throw new Error(`${width}x${height} banner text clipped ${JSON.stringify(layout.banner)}`);
+  }
+  if (layout.banner.whoFont < 16 || layout.banner.subFont < 16) throw new Error(`${width}x${height} banner font too small ${JSON.stringify(layout.banner)}`);
   if (layout.playersH < 200) throw new Error(`${width}x${height} players collapsed ${JSON.stringify(layout)}`);
   if (layout.rows.length !== 6) throw new Error(`${width}x${height} missing rows`);
   for (const row of layout.rows) {

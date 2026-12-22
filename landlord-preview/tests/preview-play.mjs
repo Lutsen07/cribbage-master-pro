@@ -47,7 +47,11 @@ const faces = await page.locator(".die").evaluateAll((els) => els.map((el) => Nu
 if (faces[0] !== dice[0] || faces[1] !== dice[1]) throw new Error(`dice faces ${faces} != ${dice}`);
 if (await page.locator("[data-buy-deed] [data-act=declineBuy]").count()) {
   await page.locator("[data-buy-deed] [data-act=declineBuy]").click();
-  while (await page.locator("[data-act=auctionPass]").count()) await page.click("[data-act=auctionPass]");
+  while (await page.locator("[data-act=auctionPass]").count()) {
+    const popupPass = page.locator("#overlay [data-act=auctionPass]");
+    if (await popupPass.count()) await popupPass.click();
+    else await page.click("[data-act=auctionPass]");
+  }
 }
 
 await page.click("#settings");

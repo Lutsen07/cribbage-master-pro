@@ -82,14 +82,33 @@
     repeating-linear-gradient(135deg, rgba(255,255,255,0.025) 0 1px, transparent 1px 8px),
     linear-gradient(180deg, #1c6b4c, #0e3a2a);
 }
-.plaza-wordmark {
-  margin: 8px 0 0;
-  text-align: center;
-  font-weight: 800;
-  letter-spacing: 0.28em;
-  font-size: 22px;
-  color: rgba(244, 239, 228, 0.88);
-  text-shadow: 0 1px 0 rgba(0,0,0,0.35);
+.city-plate {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(280px, 70%);
+  transform: translate(-50%, -50%);
+  opacity: 0.42;
+  pointer-events: none;
+  z-index: 0;
+}
+.city-plate svg { width: 100%; height: auto; display: block; }
+.center-tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+  z-index: 6;
+  pointer-events: auto;
+}
+.center-tools button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
 }
 .center-ui {
   position: absolute;

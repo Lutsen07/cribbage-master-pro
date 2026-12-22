@@ -865,6 +865,27 @@ function renderBoard() {
   }
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
+      <div class="city-plate" aria-hidden="true">
+        <svg viewBox="0 0 320 220" role="presentation">
+          <rect x="18" y="78" width="54" height="92" rx="4" fill="#d7c4a3"/>
+          <rect x="82" y="48" width="70" height="122" rx="4" fill="#c9b08a"/>
+          <rect x="164" y="64" width="58" height="106" rx="4" fill="#e4d3b0"/>
+          <rect x="232" y="36" width="68" height="134" rx="4" fill="#b08968"/>
+          <rect x="30" y="92" width="12" height="14" fill="#f4efe4"/>
+          <rect x="50" y="92" width="12" height="14" fill="#f4efe4"/>
+          <rect x="96" y="64" width="14" height="16" fill="#fffaf2"/>
+          <rect x="122" y="64" width="14" height="16" fill="#fffaf2"/>
+          <rect x="96" y="92" width="14" height="16" fill="#fffaf2"/>
+          <rect x="122" y="92" width="14" height="16" fill="#fffaf2"/>
+          <rect x="176" y="80" width="12" height="14" fill="#fffaf2"/>
+          <rect x="198" y="80" width="12" height="14" fill="#fffaf2"/>
+          <rect x="248" y="54" width="14" height="16" fill="#f7f1e6"/>
+          <rect x="272" y="54" width="14" height="16" fill="#f7f1e6"/>
+          <path d="M82 48 L117 18 L152 48" fill="#8c4a32"/>
+          <path d="M232 36 L266 8 L300 36" fill="#6b3a2a"/>
+          <rect x="0" y="168" width="320" height="18" fill="#6e8f62"/>
+        </svg>
+      </div>
       <h2>LANDLORD</h2>
       <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : ""}</p>
     </div>
@@ -917,7 +938,6 @@ function diceHtml() {
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
-    <p class="plaza-wordmark">LANDLORD</p>
   </div>`;
 }
 
@@ -1079,7 +1099,7 @@ function promptText() {
   if (moveAnim || tumbleTimer || pendingMove || performance.now() < tumbleUntil || cardHold || cardFlipPending()) return "Moving.";
   if (state.phase === "gameover") return `${state.players.find((p) => p.id === state.winnerId)?.name || "Someone"} wins.`;
   const p = current();
-  if (p.bankrupt && state.phase !== "auction") return `${p.name} is out. Tap End turn.`;
+  if (p.bankrupt && state.phase !== "auction") return `Tap End turn.`;
   if (state.phase === "debt") {
     const d = state.debt;
     const who = state.players.find((x) => x.id === d.debtorId);
@@ -1088,20 +1108,20 @@ function promptText() {
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
     const prop = SPACES[state.auction.spaceIndex].name;
-    return `Auction for ${prop}: ${actor.name}, bid or pass. High bid ${money(state.auction.highBid)}.`;
+    return `Bid or pass.`;
   }
   if (state.phase === "trade") return `Both players confirm this trade, or cancel.`;
-  if (state.phase === "buy") return `${p.name}, buy ${SPACES[state.pending.spaceIndex].name} or decline so it goes to auction.`;
-  if (state.phase === "card") return `${p.name} drew a card. Read it, then continue.`;
+  if (state.phase === "buy") return `Buy this property or send it to auction.`;
+  if (state.phase === "card") return `Read the card, then continue.`;
   if (state.phase === "utilityRoll") {
     return state.pending?.tenTimes === false
       ? "Throw the dice. Utility rent is based on this throw."
       : "Throw the dice. Rent is 10 times the roll.";
   }
-  if (state.phase === "jail") return `${p.name} is in Jail. Pay $50, use a card, or roll for doubles.`;
-  if (state.phase === "roll" && state.extraRoll) return `${p.name} rolled doubles. Roll again.`;
-  if (state.phase === "roll") return `Pass the iPad to ${p.name}. Roll the dice.`;
-  if (state.phase === "manage") return `${p.name}, build, mortgage, or trade, then end the turn.`;
+  if (state.phase === "jail") return `Pay $50, use a card, or roll for doubles.`;
+  if (state.phase === "roll" && state.extraRoll) return `Rolled doubles. Roll again.`;
+  if (state.phase === "roll") return `Roll the dice.`;
+  if (state.phase === "manage") return `Build, mortgage, or trade, then end the turn.`;
   return state.message || "";
 }
 

@@ -66,9 +66,20 @@ function followJailBars(bars, ms) {
   const tick = () => {
     if (!bars.isConnected) return;
     fitJailBars(bars);
-    if (performance.now() - start < ms) requestAnimationFrame(tick);
+    if (bars.isConnected && performance.now() - start < ms + 400) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+function afterPaint(fn) {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(run));
+  window.setTimeout(run, 120);
 }
 
 function dropJailBars(lift, ms) {
@@ -81,7 +92,7 @@ function dropJailBars(lift, ms) {
   const at = fitJailBars(bars);
   host.appendChild(bars);
   followJailBars(bars, ms);
-  window.setTimeout(() => bars.remove(), ms);
+  afterPaint(() => window.setTimeout(() => bars.remove(), ms));
   return at;
 }
 
@@ -380,11 +391,13 @@ function flipCard(chest) {
     else if (card.isConnected) requestAnimationFrame(watchFlip);
   };
   requestAnimationFrame(watchFlip);
-  window.setTimeout(() => {
-    card.remove();
-    cardHold = false;
-    window.dispatchEvent(new Event("landlord-card-revealed"));
-  }, 1160);
+  afterPaint(() => {
+    window.setTimeout(() => {
+      card.remove();
+      cardHold = false;
+      window.dispatchEvent(new Event("landlord-card-revealed"));
+    }, 1160);
+  });
 }
 
 export function spawnConfetti() {
@@ -742,10 +755,12 @@ export function playFx(fx, fewer) {
       owned.slice(0, 8).forEach(([index], i) => {
         const card = deedCard(Number(index));
         host.appendChild(card);
-        window.setTimeout(() => {
-          arc(card, chipPoint(gone.id), dest, 860, 70 + (i % 3) * 16, 18 + i * 6, 0.8);
-          window.setTimeout(() => card.remove(), 900);
-        }, i * 46);
+        afterPaint(() => {
+          window.setTimeout(() => {
+            arc(card, chipPoint(gone.id), dest, 860, 70 + (i % 3) * 16, 18 + i * 6, 0.8);
+            window.setTimeout(() => card.remove(), 900);
+          }, i * 46);
+        });
       });
       const out = document.createElement("div");
       out.className = "fx-out";
@@ -756,7 +771,7 @@ export function playFx(fx, fewer) {
         { transform: "translate(-50%, -50%) scale(1.06)", opacity: 1, offset: 0.42 },
         { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
       ], { duration: 520, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
-      window.setTimeout(() => out.remove(), 1680);
+      afterPaint(() => window.setTimeout(() => out.remove(), 1680));
     }
     laterShort("bust", fewer);
   } else if (fx.kind === "win") {

@@ -317,7 +317,7 @@ function beginMove(before, after) {
       moveAnim.index += 1;
       playSound("hop");
       renderBoard();
-      fitBoard();
+      fitTokens();
       try { hopPiece(mover.id, from, moveAnim.shown); } catch (err) { console.warn(err); }
       if (moveAnim.index >= moveAnim.steps.length) {
         moveAnim.timer = window.setTimeout(() => {
@@ -529,8 +529,6 @@ function fitBoard() {
   fitSpaceText();
   fitRentLabels();
   fitTokens();
-  fitBoardNames();
-  fitSpaceText();
   clampSpaceText();
   placeCityPlate();
   refreshOwnedNames();

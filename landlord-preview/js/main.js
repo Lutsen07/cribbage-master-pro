@@ -1170,8 +1170,6 @@ function renderActions() {
   }
   if (state.phase === "card" && (cardHold || cardFlipPending())) {
     bits.push(`<p>Drawing a card.</p>`);
-  } else if (state.phase === "card") {
-    bits.push(`<p>Read the card, then continue.</p>`);
   }
   if (state.phase === "utilityRoll") {
     bits.push(`<button type="button" class="primary" data-act="utilityRoll">Throw dice</button>`);

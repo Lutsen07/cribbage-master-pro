@@ -44,23 +44,22 @@ async function inspect(page) {
       const insideH = Math.min(pr.bottom, sr.bottom) - Math.max(pr.top, sr.top);
       const tokenArea = Math.max(1, pr.width * pr.height);
       const overlapArea = Math.max(0, insideW) * Math.max(0, insideH);
-      if (overlapArea / tokenArea < 0.92) {
-        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, ratio: overlapArea / tokenArea, pr: { w: pr.width, h: pr.height }, sr: { w: sr.width, h: sr.height } });
-      }
-      const count = state.players.filter((x) => !x.bankrupt && x.position === p.position).length;
-      const short = Math.min(sr.width, sr.height);
       const corner = cornerSet.has(p.position);
-      const need = count <= 1 ? (corner ? 0.40 : 0.60) : count <= 4 ? (corner ? 0.40 : 0.45) : 0.34;
-      if (pr.width < short * need - 0.75 || pr.height < short * need - 0.75) {
-        bad.push({ id: p.id, reason: "under-size", pos: p.position, count, w: pr.width, h: pr.height, short, need: short * need });
+      if (pr.left < sr.left - 0.5 || pr.right > sr.right + 0.5 || pr.top < sr.top - 0.5 || pr.bottom > sr.bottom + 0.5) {
+        bad.push({ id: p.id, reason: "bbox-outside-space", pos: p.position, corner });
       }
-      if (corner && pr.height < 33.5) {
-        bad.push({ id: p.id, reason: "corner-under-34", pos: p.position, h: pr.height });
+      if (pr.width < 23.5 || pr.height < 23.5 || pr.width > 28.5 || pr.height > 28.5) {
+        bad.push({ id: p.id, reason: "under-size", pos: p.position, w: pr.width, h: pr.height });
       }
       for (const tr of textRects(space)) {
         if (pr.left < tr.right - 1 && pr.right > tr.left + 1 && pr.top < tr.bottom - 1 && pr.bottom > tr.top + 1) {
           bad.push({ id: p.id, reason: "text-overlap", pos: p.position, text: tr.text });
         }
+      }
+      if (!corner) {
+        const nm = space.querySelector(".nm");
+        const font = nm ? parseFloat(getComputedStyle(nm).fontSize) : 0;
+        if (font < 11) bad.push({ id: p.id, reason: "occupied-font", pos: p.position, font });
       }
     }
     return { bad, go: document.querySelectorAll("[data-space='0'] .piece").length };

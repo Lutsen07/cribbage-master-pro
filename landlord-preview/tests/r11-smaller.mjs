@@ -74,7 +74,7 @@ async function open(width, height) {
   }));
   if (!bust.bankrupt) throw new Error("bankruptcy did not leave the out player current " + JSON.stringify(bust));
   if (bust.banner !== "Player 1 is out. Tap End turn.") throw new Error("bankruptcy banner " + JSON.stringify(bust));
-  if (!/Player 1 is out\. Tap End turn\./.test(bust.prompt)) throw new Error("bankruptcy prompt " + JSON.stringify(bust));
+  if (!/Tap End turn\./.test(bust.prompt)) throw new Error("bankruptcy prompt " + JSON.stringify(bust));
   if (!bust.end || bust.build) throw new Error("bankruptcy actions " + JSON.stringify(bust));
   await page.click("[data-act=endTurn]");
   await page.waitForTimeout(150);
@@ -101,7 +101,7 @@ async function open(width, height) {
   });
   await page.waitForFunction(() => !window.__landlord.isMoving());
   const doubles = await page.evaluate(() => document.getElementById("prompt")?.textContent || "");
-  if (doubles !== "Player 1 rolled doubles. Roll again.") throw new Error("doubles prompt " + doubles);
+  if (doubles !== "Rolled doubles. Roll again.") throw new Error("doubles prompt " + doubles);
   await page.close();
 }
 

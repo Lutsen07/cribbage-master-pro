@@ -26,7 +26,7 @@ for (const [width, height] of sizes) {
   await page.evaluate(() => {
     const api = window.__landlord;
     const s = api.getState();
-    const owned = [1, 3, 6, 8, 9, 11, 13, 14, 16, 18, 19];
+    const owned = [1, 3, 5, 6, 8, 9, 11, 12, 13, 14, 16, 18, 19];
     for (const i of owned) s.props[i].owner = s.players[0].id;
     s.phase = "manage";
     api.redraw();
@@ -50,12 +50,17 @@ for (const [width, height] of sizes) {
         pipRight: pips.length ? Math.round(Math.max(...pips.map((p) => p.right))) : null,
       };
     });
+    const chips = [...document.querySelectorAll(".count-pip")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { text: el.textContent.trim(), w: r.width, h: r.height, wrap: getComputedStyle(el).whiteSpace };
+    });
     const banner = document.getElementById("banner");
     const who = banner.querySelector(".who");
     const sub = who?.nextElementSibling;
     return {
       playersH: players.height,
       rows,
+      chips,
       banner: {
         text: banner.innerText,
         clientH: banner.clientHeight,
@@ -76,6 +81,10 @@ for (const [width, height] of sizes) {
   if (layout.banner.whoFont < 16 || layout.banner.subFont < 16) throw new Error(`${width}x${height} banner font too small ${JSON.stringify(layout.banner)}`);
   if (layout.playersH < 200) throw new Error(`${width}x${height} players collapsed ${JSON.stringify(layout)}`);
   if (layout.rows.length !== 6) throw new Error(`${width}x${height} missing rows`);
+  if (!layout.chips.length) throw new Error(`${width}x${height} missing RR/UT chips`);
+  for (const chip of layout.chips) {
+    if (chip.wrap !== "nowrap" || chip.h > 20 || chip.w < 28) throw new Error(`${width}x${height} count chip wrapped ${JSON.stringify(chip)}`);
+  }
   for (const row of layout.rows) {
     if (!row.visible) throw new Error(`${width}x${height} row hidden ${JSON.stringify(row)}`);
     if (!row.hit) throw new Error(`${width}x${height} row not tappable ${JSON.stringify(row)}`);

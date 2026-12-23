@@ -8,7 +8,6 @@ export function noticesFromLog(lines) {
     m = line.match(/^(.+) paid (.+) \$(\d+) rent for (.+)\.$/);
     if (m) {
       out.push(`Paid $${m[3]} rent to ${m[2]} for ${m[4]}`);
-      out.push(`${m[2]} collected $${m[3]} rent`);
       continue;
     }
     m = line.match(/^(.+) paid \$(\d+) (Income Tax|Luxury Tax) to the Bank\.$/);

@@ -58,6 +58,7 @@ await page.click("[data-act=ackCard]");
 await page.waitForTimeout(400);
 if (await page.locator("[data-act=endTurn]").count()) await page.click("[data-act=endTurn]");
 await page.waitForTimeout(200);
+if (await page.locator("#history-recap").count()) await page.click("#history-recap");
 
 await land(2, 1, 1);
 const chestStart = Date.now();

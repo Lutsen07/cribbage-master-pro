@@ -24,6 +24,7 @@ import { tokenSvg } from "./tokens.js?v=polish9y";
 import { landingMessage } from "./landing.js?v=polish9y";
 import { boardTileLabel } from "./board-label.js?v=polish9y";
 import { noticesFromLog } from "./notices.js?v=polish9y";
+import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
 import { pieceHtml } from "./pieces.js?v=polish9y";
 import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
@@ -63,6 +64,8 @@ let toastTimer = 0;
 let cashFlash = {};
 let cashHold = {};
 let cashHoldTimer = 0;
+let recapTurnShown = 0;
+let historyOpen = false;
 let pendingFx = null;
 let streetForm = "full";
 let railForm = "full";
@@ -109,6 +112,7 @@ function freshSetup() {
 
 function save() {
   if (!state) return;
+  migratePreview(state);
   localStorage.setItem(SAVE_KEY, serialize(state));
 }
 
@@ -121,7 +125,7 @@ function load() {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return null;
   try {
-    return migrate(deserialize(raw));
+    return migratePreview(migrate(deserialize(raw)));
   } catch {
     backupRawSave(raw);
     saveNotice = "The saved game could not be loaded. A backup was kept.";
@@ -133,6 +137,7 @@ function dispatch(action) {
   try {
     const before = state;
     state = apply(state, action);
+    recordHistory(before, state, newLogLines(before, state));
     cancelShorts();
     save();
     noteMoney(before, state);
@@ -1478,6 +1483,102 @@ function renderActions() {
   actionsEl.innerHTML = bits.join("");
 }
 
+function historyLayer() {
+  return document.getElementById("history-layer");
+}
+
+function closeHistoryLayer() {
+  const layer = historyLayer();
+  if (!layer) return;
+  layer.hidden = true;
+  layer.innerHTML = "";
+  delete layer.dataset.mode;
+  historyOpen = false;
+}
+
+function showHistoryLog() {
+  const layer = historyLayer();
+  if (!layer || !state) return;
+  historyOpen = true;
+  layer.dataset.mode = "log";
+  const turns = historyTurns(state);
+  const body = turns.length
+    ? turns.map((group) => `
+      <section class="history-turn" data-turn="${group.turn}">
+        <h3><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> Turn ${group.turn} - ${escapeAttr(group.playerName)}</h3>
+        <ul>${group.lines.map((line) => `<li>${spaceNameHtml(line)}</li>`).join("")}</ul>
+      </section>`).join("")
+    : `<p class="history-empty">No turns recorded yet.</p>`;
+  layer.hidden = false;
+  layer.innerHTML = `
+    <div class="history-sheet sheet-sticky" data-history-log="1" role="dialog" aria-label="History">
+      <div class="sheet-body history-scroll">
+        <h2>History</h2>
+        ${body}
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary history-close" id="history-close">Close</button>
+      </div>
+    </div>`;
+  layer.querySelector("#history-close").onclick = () => {
+    closeHistoryLayer();
+    render();
+  };
+}
+
+function showRecap() {
+  const layer = historyLayer();
+  if (!layer || !state || historyOpen) return;
+  const groups = recapGroups(state);
+  const turn = state.historyMeta?.turn || 1;
+  if (!groups.length || recapTurnShown === turn) {
+    if (!historyOpen && layer.dataset.mode === "recap") closeHistoryLayer();
+    return;
+  }
+  if (layer.dataset.mode === "recap" && !layer.hidden) return;
+  if (layer.dataset.mode === "recap" && layer.hidden) {
+    layer.hidden = false;
+    return;
+  }
+  layer.hidden = false;
+  layer.dataset.mode = "recap";
+  layer.classList.toggle("still", !!prefs.fewer);
+  layer.innerHTML = `
+    <button type="button" class="history-recap" id="history-recap" aria-label="Dismiss since your last turn">
+      <span class="history-kicker">Since your last turn</span>
+      ${groups.map((group) => `
+        <span class="history-group">
+          <span class="history-who"><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> ${escapeAttr(group.name)}</span>
+          ${group.lines.map((line) => `<span class="history-line">${spaceNameHtml(line)}</span>`).join("")}
+        </span>`).join("")}
+      <span class="history-dismiss">Tap to continue</span>
+    </button>`;
+  const dismiss = () => {
+    recapTurnShown = turn;
+    closeHistoryLayer();
+    render();
+  };
+  layer.querySelector("#history-recap").onclick = dismiss;
+}
+
+function syncHistoryUi(motionBusy) {
+  const layer = historyLayer();
+  if (!layer) return;
+  if (!state) {
+    closeHistoryLayer();
+    return;
+  }
+  if (historyOpen) return;
+  if (motionBusy) {
+    if (layer.dataset.mode === "recap") {
+      layer.hidden = true;
+    }
+    return;
+  }
+  if (state.phase === "roll" || state.phase === "jail") showRecap();
+  else if (layer.dataset.mode === "recap") closeHistoryLayer();
+}
+
 function render() {
   if (!state) {
     renderSetup();
@@ -1556,6 +1657,7 @@ function render() {
   }
   fitBoard();
   placeLandingLabel();
+  syncHistoryUi(motionBusy || fxBusy);
 }
 
 function deedCardHtml(index) {
@@ -1885,6 +1987,7 @@ setupEl.addEventListener("click", (e) => {
       color: PLAYER_COLORS[i],
     }));
     state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed: Date.now() >>> 0 });
+    seedHistory(state);
     save();
     render();
   } else if (btn.id === "resume") {
@@ -2066,6 +2169,10 @@ document.getElementById("dice-mount")?.addEventListener("click", () => {
   else if (state.phase === "jail") dispatch({ type: "jailRoll" });
 });
 document.getElementById("settings")?.addEventListener("click", showSettings);
+document.getElementById("history-btn")?.addEventListener("click", () => {
+  if (!state) return;
+  showHistoryLog();
+});
 document.getElementById("short-layer")?.addEventListener("click", hideShort);
 document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
 
@@ -2105,6 +2212,8 @@ window.__landlord = {
   skipMove,
   isMoving: () => !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || cardFlipPending() || boardFxBusy(),
   notices: () => turnNotices.slice(),
+  history: () => (state?.history || []).slice(),
+  recap: () => recapGroups(state),
   redraw() {
     if (state) render();
   },

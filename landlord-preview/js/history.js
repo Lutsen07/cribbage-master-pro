@@ -1,3 +1,5 @@
+import { SPACES } from "./data.js?v=polish9y";
+
 const HISTORY_CAP = 300;
 const PREVIEW_SAVE_VERSION = 2;
 
@@ -83,6 +85,8 @@ function eventFromLine(state, line, after) {
   if (m) return { kind: "rent", amount: Number(m[3]), text: `Paid $${m[3]} rent to ${m[2]} for ${m[4]}` };
   m = line.match(/^(.+) paid \$(\d+) (Income Tax|Luxury Tax) to the Bank\.$/);
   if (m) return { kind: "tax", amount: Number(m[2]), text: `Paid $${m[2]} ${m[3]}` };
+  m = line.match(/^(.+) collected \$(\d+) for GO\.$/);
+  if (m) return { kind: "go", amount: Number(m[2]), text: `Collected $${m[2]} for GO` };
   m = line.match(/^(.+) collected \$(\d+)\.$/);
   if (m) return { kind: "collect", amount: Number(m[2]), text: `Collected $${m[2]}` };
   m = line.match(/^(.+) paid \$(\d+) to the Bank\.$/);
@@ -123,7 +127,7 @@ function eventFromLine(state, line, after) {
   m = line.match(/^(.+) lifted the mortgage on (.+) for \$(\d+)\.$/);
   if (m) return { kind: "mortgage", amount: Number(m[3]), text: `Unmortgaged ${m[2]} for $${m[3]}` };
   m = line.match(/^Trade completed between (.+) and (.+)\.$/);
-  if (m) return { kind: "trade", text: `Trade completed between ${m[1]} and ${m[2]}` };
+  if (m) return { kind: "trade", text: tradeSummary(after) || `Trade completed between ${m[1]} and ${m[2]}` };
   m = line.match(/^(.+) offered a trade to (.+)\. Both players must confirm\.$/);
   if (m) return { kind: "trade", text: `Offered a trade to ${m[2]}` };
   m = line.match(/^(.+) goes to Jail\. No \$200 for passing GO\.$/);
@@ -165,6 +169,39 @@ function eventFromLine(state, line, after) {
   return null;
 }
 
+function tradeSideText(state, side) {
+  const bits = [];
+  if (side?.cash) bits.push(`$${side.cash}`);
+  for (const index of side?.properties || []) {
+    const name = SPACES[index]?.name || `space ${index}`;
+    bits.push(state.props?.[index]?.mortgaged ? `${name} (mortgaged)` : name);
+  }
+  for (const cardId of side?.cards || []) {
+    void cardId;
+    bits.push("Get Out of Jail Free");
+  }
+  return bits.length ? bits.join(", ") : "nothing";
+}
+
+function tradeSummary(state) {
+  const trade = state?.trade;
+  if (!trade) return "";
+  const from = state.players.find((p) => p.id === trade.fromId);
+  const to = state.players.find((p) => p.id === trade.toId);
+  if (!from || !to) return "";
+  return `Trade: ${from.name} gave ${tradeSideText(state, trade.give)}; ${to.name} gave ${tradeSideText(state, trade.want)}`;
+}
+
+function isDuplicate(prev, event) {
+  if (!prev || !event) return false;
+  if (event.kind === "land" && prev.kind === "move") {
+    const moved = prev.text.replace(/^Moved(?: back)? to /, "");
+    const landed = event.text.replace(/^Landed on /, "").replace(/\. No rent$/, "");
+    return moved === landed;
+  }
+  return prev.text === "Went to Jail" && event.text === "Turn ended in Jail";
+}
+
 function isTurnStart(line) {
   return /'s turn\. Roll the dice\.$/.test(line) || / is in Jail\. Pay \$/.test(line);
 }
@@ -177,6 +214,7 @@ export function recordHistory(before, after, lines) {
     return;
   }
   const prevIndex = before.currentIndex;
+  const tradeBefore = before.trade ? { ...before, trade: before.trade, props: before.props, players: before.players } : null;
   for (const line of lines || []) {
     if (isTurnStart(line)) {
       const starter = actorFromLine(after, line) || after.players[after.currentIndex];
@@ -187,8 +225,10 @@ export function recordHistory(before, after, lines) {
       after.historyMeta.turnPlayerId = starter ? starter.id : after.currentIndex;
       continue;
     }
-    const event = eventFromLine(after, line, after);
+    const event = eventFromLine(after, line, tradeBefore && /^Trade completed/.test(line) ? tradeBefore : after);
     if (!event) continue;
+    const last = after.history[after.history.length - 1];
+    if (isDuplicate(last, event)) continue;
     const actor = actorFromLine(after, line) || after.players.find((p) => p.id === after.historyMeta.turnPlayerId) || after.players[after.currentIndex];
     pushEntry(after, {
       actorId: actor ? actor.id : after.currentIndex,

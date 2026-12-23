@@ -21,6 +21,43 @@ async function run(engine, name) {
     if (api.getState().phase === "buy") api.dispatch({ type: "buy" });
     api.dispatch({ type: "endTurn" });
   });
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.chance = ["chance-02", ...s.chance.filter((id) => id !== "chance-02")];
+    s.players[s.currentIndex].position = 0;
+    s.phase = "roll";
+    s.pending = null;
+    api.redraw();
+    api.forceDice([3, 4]);
+    api.dispatch({ type: "roll" });
+    if (api.getState().phase === "card") api.dispatch({ type: "ackCard" });
+    const now = api.getState();
+    now.props[12].owner = now.currentIndex;
+    now.props[12].mortgaged = true;
+    now.phase = "manage";
+    now.pending = null;
+    api.redraw();
+    const fromId = now.currentIndex;
+    const toId = now.players.find((p) => p.id !== fromId).id;
+    api.dispatch({
+      type: "proposeTrade",
+      fromId,
+      toId,
+      give: { cash: 40, properties: [12], cards: [] },
+      want: { cash: 0, properties: [], cards: [] },
+    });
+    api.dispatch({ type: "confirmTrade", playerId: fromId });
+    api.dispatch({ type: "confirmTrade", playerId: toId });
+  });
+  const savedLines = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).history.map((e) => e.text), KEY);
+  if (!savedLines.includes("Collected $200 for GO")) throw new Error(name + " saved GO line missing " + JSON.stringify(savedLines));
+  if (!savedLines.some((line) => line.startsWith("Trade:") && line.includes("Electric Company (mortgaged)") && line.includes("gave nothing"))) {
+    throw new Error(name + " saved trade line missing " + JSON.stringify(savedLines));
+  }
+  if (savedLines.some((line, i) => /^Landed on /.test(line) && savedLines[i - 1] === "Moved to " + line.replace(/^Landed on /, ""))) {
+    throw new Error(name + " saved duplicate landing " + JSON.stringify(savedLines));
+  }
   const before = await page.evaluate((key) => {
     const raw = JSON.parse(localStorage.getItem(key));
     return { count: raw.history?.length || 0, version: raw.previewSaveVersion, buy: (raw.history || []).some((e) => e.kind === "buy") };

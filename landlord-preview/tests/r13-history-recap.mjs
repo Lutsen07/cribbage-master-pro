@@ -7,7 +7,8 @@ async function waitIdle(page) {
 }
 
 async function dismissRecap(page) {
-  if (await page.locator("#history-recap").count()) await page.click("#history-recap");
+  if (await page.locator("#history-continue").count()) await page.click("#history-continue");
+  else if (await page.locator("#history-recap").count()) await page.click("#history-recap");
 }
 
 async function playTurn(page, a, b, buy) {
@@ -93,6 +94,116 @@ async function run(engine, name) {
   await browser.close();
 }
 
+async function runDetails(engine, name) {
+  const browser = await engine.launch();
+  const page = await browser.newPage({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "networkidle" });
+  await page.click("#start");
+  await page.waitForSelector("[data-act=roll]");
+  await waitIdle(page);
+
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.players[0].position = 0;
+    s.chance = ["chance-02", ...s.chance.filter((id) => id !== "chance-02")];
+    s.phase = "roll";
+    api.redraw();
+    api.forceDice([3, 4]);
+    api.dispatch({ type: "roll" });
+    if (api.getState().phase === "card") api.dispatch({ type: "ackCard" });
+  });
+  await waitIdle(page);
+  const go = await page.evaluate(() => window.__landlord.history().map((e) => e.text));
+  if (!go.some((line) => line === "Collected $200 for GO")) throw new Error(name + " GO salary missing " + JSON.stringify(go));
+  if (go.some((line, i) => line.startsWith("Landed on ") && i && go[i - 1] === "Moved to " + line.slice("Landed on ".length))) {
+    throw new Error(name + " duplicate landing " + JSON.stringify(go));
+  }
+
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.props[12].owner = 0;
+    s.props[12].mortgaged = true;
+    s.players[0].jailCards = ["chance-09"];
+    s.phase = "manage";
+    s.pending = null;
+    api.redraw();
+    api.dispatch({
+      type: "proposeTrade",
+      fromId: 0,
+      toId: 1,
+      give: { cash: 100, properties: [12], cards: ["chance-09"] },
+      want: { cash: 0, properties: [], cards: [] },
+    });
+    api.dispatch({ type: "confirmTrade", playerId: 0 });
+    api.dispatch({ type: "confirmTrade", playerId: 1 });
+  });
+  const trade = await page.evaluate(() => window.__landlord.history().map((e) => e.text).find((line) => line.startsWith("Trade:")));
+  if (trade !== "Trade: Player 1 gave $100, Electric Company (mortgaged), Get Out of Jail Free; Player 2 gave nothing") {
+    throw new Error(name + " trade line " + trade);
+  }
+
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.players[0].position = 27;
+    s.players[0].inJail = false;
+    s.phase = "roll";
+    s.pending = null;
+    s.extraRoll = false;
+    api.redraw();
+    api.forceDice([1, 2]);
+    api.dispatch({ type: "roll" });
+  });
+  await waitIdle(page);
+  const jail = await page.evaluate(() => window.__landlord.history().map((e) => e.text));
+  if (!jail.includes("Went to Jail")) throw new Error(name + " jail line missing " + JSON.stringify(jail));
+  if (jail.includes("Turn ended in Jail")) throw new Error(name + " duplicate jail line " + JSON.stringify(jail));
+
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.players[0].inJail = true;
+    s.players[0].jailCards = ["cc-05"];
+    s.players[0].jailTurns = 0;
+    s.currentIndex = 0;
+    s.phase = "jail";
+    s.pending = null;
+    s.extraRoll = false;
+    api.redraw();
+    api.dispatch({ type: "jailCard", cardId: "cc-05" });
+  });
+  const cardOut = await page.evaluate(() => window.__landlord.history().map((e) => e.text));
+  if (!cardOut.includes("Used a Get Out of Jail Free card")) throw new Error(name + " jail card line missing " + JSON.stringify(cardOut));
+
+  await page.evaluate(() => {
+    const api = window.__landlord;
+    const s = api.getState();
+    s.players[0].inJail = true;
+    s.players[0].jailTurns = 2;
+    s.players[0].jailCards = [];
+    s.currentIndex = 0;
+    s.phase = "jail";
+    s.pending = null;
+    api.redraw();
+    api.forceDice([1, 2]);
+    api.dispatch({ type: "jailRoll" });
+  });
+  const third = await page.evaluate(() => window.__landlord.history().map((e) => e.text));
+  if (!third.some((line) => line === "Paid $50 jail fine and left Jail")) throw new Error(name + " third jail try missing " + JSON.stringify(third));
+
+  if (errors.length) throw new Error(name + " console " + errors.join(" | "));
+  await browser.close();
+}
+
 await run(webkit, "webkit");
 await run(chromium, "chromium");
+await runDetails(webkit, "webkit");
+await runDetails(chromium, "chromium");
 console.log("r13-history-recap ok");

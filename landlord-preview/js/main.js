@@ -1544,21 +1544,47 @@ function showRecap() {
   layer.dataset.mode = "recap";
   layer.classList.toggle("still", !!prefs.fewer);
   layer.innerHTML = `
-    <button type="button" class="history-recap" id="history-recap" aria-label="Dismiss since your last turn">
-      <span class="history-kicker">Since your last turn</span>
-      ${groups.map((group) => `
-        <span class="history-group">
-          <span class="history-who"><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> ${escapeAttr(group.name)}</span>
-          ${group.lines.map((line) => `<span class="history-line">${spaceNameHtml(line)}</span>`).join("")}
-        </span>`).join("")}
-      <span class="history-dismiss">Tap to continue</span>
-    </button>`;
+    <div class="history-recap" id="history-recap" role="dialog" aria-label="Since your last turn">
+      <div class="history-kicker">Since your last turn</div>
+      <div class="history-recap-list">
+        ${groups.map((group) => `
+          <div class="history-group">
+            <div class="history-who"><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> ${escapeAttr(group.name)}</div>
+            ${group.lines.map((line) => `<div class="history-line">${spaceNameHtml(line)}</div>`).join("")}
+          </div>`).join("")}
+      </div>
+      <button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>
+    </div>`;
   const dismiss = () => {
     recapTurnShown = turn;
     closeHistoryLayer();
     render();
   };
-  layer.querySelector("#history-recap").onclick = dismiss;
+  const card = layer.querySelector("#history-recap");
+  const list = layer.querySelector(".history-recap-list");
+  let scrollGesture = false;
+  let startY = 0;
+  let startScroll = 0;
+  list.addEventListener("pointerdown", (e) => {
+    scrollGesture = false;
+    startY = e.clientY;
+    startScroll = list.scrollTop;
+  });
+  list.addEventListener("pointermove", (e) => {
+    if (Math.abs(e.clientY - startY) > 8 || list.scrollTop !== startScroll) scrollGesture = true;
+  });
+  list.addEventListener("scroll", () => { scrollGesture = true; });
+  card.addEventListener("click", (e) => {
+    if (e.target.closest("#history-continue")) {
+      dismiss();
+      return;
+    }
+    if (scrollGesture || list.scrollTop !== startScroll) {
+      scrollGesture = false;
+      return;
+    }
+    dismiss();
+  });
 }
 
 function syncHistoryUi(motionBusy) {

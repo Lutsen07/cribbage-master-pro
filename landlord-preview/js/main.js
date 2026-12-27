@@ -24,7 +24,7 @@ import { tokenSvg } from "./tokens.js?v=polish9y";
 import { landingMessage } from "./landing.js?v=polish9y";
 import { boardTileLabel } from "./board-label.js?v=polish9y";
 import { noticesFromLog } from "./notices.js?v=polish9y";
-import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns } from "./history.js?v=polish9y";
+import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns, endGameStats } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
 import { pieceHtml } from "./pieces.js?v=polish9y";
 import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
@@ -1958,19 +1958,27 @@ function showWinner() {
     if (a.bankrupt !== b.bankrupt) return a.bankrupt ? 1 : -1;
     return standingWorth(b) - standingWorth(a) || a.id - b.id;
   });
+  const stats = endGameStats(state);
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
+        <div class="winner-art" aria-hidden="true">${castSvg("willa", "grin")}</div>
         <div class="trophy" aria-hidden="true">🏆</div>
         <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
+        <div class="end-stats" data-end-stats>
+          <div><b>${stats.turns}</b><span>Turns</span></div>
+          <div><b>${money(stats.rent)}</b><span>Rent collected</span></div>
+          <div><b>${stats.biggest.amount ? money(stats.biggest.amount) : "—"}</b><span>Biggest deal</span></div>
+        </div>
+        <p class="biggest-deal">${escapeAttr(stats.biggest.text)}</p>
         <ol class="standings">
           ${standings.map((p, i) => `<li class="${p.bankrupt ? "out" : ""}"><span>${i + 1}. ${escapeAttr(p.name)}</span><span>${p.bankrupt ? "Out" : money(standingWorth(p))}</span></li>`).join("")}
         </ol>
       </div>
       <div class="sheet-foot">
-        <button type="button" class="primary" id="winner-new">New game</button>
+        <button type="button" class="primary" id="winner-rematch">Rematch</button>
       </div>
     </div>
   `;
@@ -2173,7 +2181,9 @@ setupEl.addEventListener("click", (e) => {
       token: p.token,
       color: PLAYER_COLORS[i],
     }));
-    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed: Date.now() >>> 0 });
+    const seedParam = Number(new URLSearchParams(location.search).get("seed"));
+    const seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam >>> 0 : Date.now() >>> 0;
+    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed });
     seedHistory(state);
     save();
     render();
@@ -2239,11 +2249,11 @@ overlayEl.addEventListener("click", (e) => {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
-    if (state?.phase === "buy") render();
+    if (state?.phase === "buy" || state?.phase === "gameover") render();
     return;
   }
-  if (e.target.closest("#winner-new")) {
-    askNewGame();
+  if (e.target.closest("#winner-rematch") || e.target.closest("#winner-new")) {
+    askNewGame(!!e.target.closest("#winner-rematch"));
     return;
   }
   if (e.target.closest("#offer-trade")) {
@@ -2346,8 +2356,12 @@ function onAction(e) {
   dispatch({ type: act === "bid" ? "auctionBid" : act });
 }
 
-function askNewGame() {
+let rematchPending = false;
+
+function askNewGame(rematch = false) {
+  rematchPending = !!rematch && !!state;
   overlayEl.hidden = false;
+  overlayEl.classList.remove("victory-layer");
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky" data-new-game="1">
       <div class="sheet-body">
@@ -2362,13 +2376,33 @@ function askNewGame() {
   `;
   overlayEl.querySelector("#cancel-new").focus();
   overlayEl.querySelector("#confirm-new").onclick = () => {
+    const roster = rematchPending && state
+      ? state.players.map((p) => ({ name: p.name, token: p.token, color: p.color }))
+      : null;
+    const pot = rematchPending && state ? !!state.settings.freeParkingPot : setup.freeParkingPot;
     localStorage.removeItem(SAVE_KEY);
-    state = null;
     landing = null;
     turnNotices = [];
     moveAnim = null;
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
+    overlayEl.classList.remove("victory-layer");
+    document.body.classList.remove("game-over", "celebrate");
+    delete document.body.dataset.confetti;
+    if (roster) {
+      setup.count = roster.length;
+      roster.forEach((p, i) => {
+        setup.players[i].name = p.name;
+        setup.players[i].token = p.token;
+      });
+      setup.freeParkingPot = pot;
+      state = createGame({ players: roster, freeParkingPot: pot, seed: Date.now() >>> 0 });
+      seedHistory(state);
+      save();
+    } else {
+      state = null;
+    }
+    rematchPending = false;
     render();
   };
 }

@@ -62,8 +62,10 @@ async function run(engine, name) {
   await page.evaluate(() => {
     const api = window.__landlord;
     const s = api.getState();
-    s.players[1].position = 1;
-    s.props[1].owner = 0;
+    s.players[1].position = 0;
+    s.props[3].owner = 0;
+    s.props[3].houses = 0;
+    s.props[3].mortgaged = false;
     s.currentIndex = 1;
     s.phase = "roll";
     s.pending = null;
@@ -72,8 +74,17 @@ async function run(engine, name) {
     api.forceDice([1, 2]);
     api.dispatch({ type: "roll" });
   });
+  await page.waitForFunction(() => window.__landlord.getState().players[1].position === 3);
+  const landed = await page.evaluate(() => ({
+    position: window.__landlord.getState().players[1].position,
+    owner: window.__landlord.getState().props[3].owner,
+    log: window.__landlord.getState().log.slice(-4),
+  }));
+  if (landed.position !== 3 || landed.owner !== 0) throw new Error(name + " rent landing missed the owned street " + JSON.stringify(landed));
   const rentSeen = await page.waitForSelector(".fx-rent-amount, .fx-coin", { timeout: 4000 }).then(() => true).catch(() => false);
   if (!rentSeen) throw new Error(name + " rent moment missing");
+  const rentPaid = await page.evaluate(() => window.__landlord.getState().log.some((line) => /paid .* rent for Baltic Avenue/.test(line)));
+  if (!rentPaid) throw new Error(name + " rent was not charged " + JSON.stringify(landed));
 
   await page.waitForFunction(() => !document.querySelector("#fx-layer .fx-coin, #fx-layer .fx-deed, #fx-layer .fx-house, .board.land-zoom"));
   await page.click("#settings");
@@ -81,8 +92,16 @@ async function run(engine, name) {
   await page.click("[data-close]");
   await page.waitForFunction(() => window.__landlord.prefs().fewer);
   await page.evaluate(() => {
-    window.__landlord.forceDice([1, 2]);
-    window.__landlord.dispatch({ type: "roll" });
+    const api = window.__landlord;
+    const s = api.getState();
+    s.players[1].position = 3;
+    s.currentIndex = 1;
+    s.phase = "roll";
+    s.pending = null;
+    s.extraRoll = false;
+    api.redraw();
+    api.forceDice([1, 2]);
+    api.dispatch({ type: "roll" });
   });
   await page.waitForTimeout(200);
   const quiet = await page.evaluate(() => !document.querySelector(".fx-deed, .board.land-zoom"));

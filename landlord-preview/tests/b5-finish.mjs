@@ -97,6 +97,7 @@ async function run(engine, name) {
     const sheet = document.querySelector("[data-new-game]");
     return !!sheet && sheet.getAnimations().every((anim) => anim.playState !== "running");
   });
+  await page.waitForFunction(() => !document.body.classList.contains("celebrating") || document.body.classList.contains("celebrate-paused"));
   await page.click("#confirm-new");
   await page.waitForSelector("[data-act=roll]");
   const again = await page.evaluate(() => window.__landlord.getState().players.map((p) => ({ name: p.name, token: p.token, bankrupt: p.bankrupt })));

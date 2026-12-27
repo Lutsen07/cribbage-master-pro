@@ -4,12 +4,12 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 
 | # | Area | Improvement | Why | Status | PR |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Saves | Remember a dismissed recap across reload (`recapSeenTurn`) | A reload currently shows the same recap again | done | |
-| 2 | Board | Close the empty gap under the B. & O. price at 1024 | The price sits high, with a blank band under it | done | |
-| 3 | Graphics | Restore 40px icons on empty corners | A later CSS rule shrinks every corner icon to 20px | done | |
-| 4 | Tests | Wait for `#history-recap` in `r13-history-recap.mjs` | The test reads the recap before it paints under load | done | |
-| 5 | Accessibility | Focus Continue when the recap opens | The recap can be dismissed without hunting for the bar | done | |
-| 6 | Flow | Escape closes the History sheet | A large sheet should close without aiming at Close | done | |
+| 1 | Saves | Remember a dismissed recap across reload (`recapSeenTurn`) | A reload currently shows the same recap again | done | #15 |
+| 2 | Board | Close the empty gap under the B. & O. price at 1024 | The price sits high, with a blank band under it | done | #15 |
+| 3 | Graphics | Restore 40px icons on empty corners | A later CSS rule shrinks every corner icon to 20px | done | #15 |
+| 4 | Tests | Wait for `#history-recap` in `r13-history-recap.mjs` | The test reads the recap before it paints under load | done | #15 |
+| 5 | Accessibility | Focus Continue when the recap opens | The recap can be dismissed without hunting for the bar | done | #15 |
+| 6 | Flow | Escape closes the History sheet | A large sheet should close without aiming at Close | done | #15 |
 | 7 | Start | Polished start screen with a lit board preview and big Play button | The first screen should feel like a finished game | todo | |
 | 8 | Setup | Token picking with large cast pieces, colors, and names | Families choose a piece before the first roll | todo | |
 | 9 | Dice | Juicier dice roll with weight, bounce, and a clear total | The roll is the moment everyone watches | todo | |
@@ -49,7 +49,7 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 43 | Auction | Remove the duplicate Bid and Pass buttons if both copies are real | Auction actions may appear in the sheet and the action column | todo | |
 | 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | todo | |
 | 45 | Style | Keep Willa, Ned, and Juniper as the only cast in every new scene | The preview already has its own people | todo | |
-| 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | |
+| 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | #15 |
 | 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | todo | |
 | 48 | Flow | Show a tap-to-skip hint, and speed up long token walks | A walk can take 3–7 seconds with no hint | todo | |
 | 49 | Accessibility | Banner and prompt use aria-live=polite | VoiceOver is not told about turn or prompt changes | todo | |

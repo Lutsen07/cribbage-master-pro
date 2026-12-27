@@ -193,7 +193,58 @@
 .history-turn ul { margin: 0; padding-left: 22px; }
 .history-turn li { font-size: 16px; line-height: 1.35; }
 .history-close { min-height: 48px; font-size: 18px; }
-.history-layer.still .history-recap { animation: none; }
+.history-layer.still .history-recap, .history-layer.still .pass-screen { animation: none; }
+.pass-screen {
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 24px);
+  border: 0;
+  border-radius: 22px;
+  padding: 14px 14px 12px;
+  background: #f7f1e6;
+  color: #1c1915;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: inset 0 -8px 0 var(--pc, #1b4332);
+  animation: pass-in 0.28s cubic-bezier(.2,.9,.2,1);
+}
+.pass-screen.with-recap { width: min(680px, 100%); }
+.pass-head { display: flex; align-items: center; gap: 12px; }
+.pass-token { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; flex: 0 0 auto; }
+.pass-token svg { width: 54px; height: 54px; }
+.pass-screen strong { font-size: 24px; }
+.pass-screen .history-recap { width: 100%; max-height: calc(100dvh - 140px); box-shadow: none; padding: 8px 4px 0; }
+.auction-popup { width: min(620px, 100%); }
+.auction-stage { text-align: center; animation: auction-stage-in 0.35s cubic-bezier(.2,.9,.2,1); }
+.auction-kicker { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.auction-leader, .auction-passed { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
+.auction-foot { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+.bid-chips { display: flex; justify-content: center; align-items: flex-end; min-height: 42px; margin-top: 8px; }
+.bid-chip {
+  width: 28px; height: 28px; margin-left: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe7a3, #c9a227 62%, #8a6a12);
+  box-shadow: 0 2px 0 #5c470c;
+  transform: translateY(calc(var(--i) * -3px));
+  animation: chip-drop 0.28s cubic-bezier(.2,.9,.2,1) both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+.trade-table, .trade-confirm { width: min(760px, 100%); }
+.trade-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trade-side { border-top: 6px solid var(--pc, #1b4332); background: #fffaf2; border-radius: 14px; padding: 8px; text-align: center; }
+.trade-side h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; }
+.trade-side .tok { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; }
+.trade-side input { width: 100%; min-height: 44px; }
+.trade-handshake { margin: 0 0 8px; text-align: center; font-weight: 800; }
+.trade-confirm .pass-token { margin: 0 auto 6px; }
+.end-turn-big { min-height: 56px; font-size: 22px; }
+.auction-wait { margin: 0; font-weight: 700; }
+@keyframes pass-in { from { transform: translateY(16px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes auction-stage-in { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes chip-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(calc(var(--i) * -3px)); opacity: 1; } }
+body.fewer-motion .pass-screen,
+body.fewer-motion .auction-stage,
+body.fewer-motion .bid-chip { animation: none; }
 .center-tools {
   position: absolute;
   top: 4px;

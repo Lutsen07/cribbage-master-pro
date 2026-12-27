@@ -347,6 +347,7 @@ export function describeFx(before, after) {
   else if (/built a house/.test(text)) fx.kind = "build";
   else if (/mortgaged/.test(text)) fx.kind = "mortgage";
   else if (after.phase === "auction" && before.phase !== "auction") fx.kind = "auction";
+  else if (/ won .+ for \$/.test(text)) fx.kind = "auctionWin";
   else if (/ bid \$/.test(text)) fx.kind = "bid";
   else if (/Trade completed/.test(text)) fx.kind = "trade";
   else if (after.dice && (!before.dice || before.dice.join() !== after.dice.join())) fx.kind = "roll";
@@ -702,6 +703,22 @@ export function playFx(fx, fewer) {
         { transform: "translate(-50%, -62%) scale(0.96) rotate(0deg)", opacity: 1 },
       ], { duration: 860, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
       window.setTimeout(() => panel.remove(), 880);
+    }
+  } else if (fx.kind === "auctionWin") {
+    if (!quiet && host) {
+      const stamp = document.createElement("div");
+      stamp.className = "fx-stamp auction-win-stamp";
+      const line = fx.lines.find((l) => / won /.test(l)) || "Sold";
+      stamp.textContent = "Sold";
+      stamp.setAttribute("aria-label", line);
+      stamp.style.left = "50%";
+      stamp.style.top = "42%";
+      host.appendChild(stamp);
+      stamp.animate([
+        { transform: "translate(-50%, -50%) scale(1.7) rotate(-18deg)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1) rotate(-12deg)", opacity: 1 },
+      ], { duration: 320, easing: "cubic-bezier(.2,1.45,.3,1)", fill: "both" });
+      window.setTimeout(() => stamp.remove(), 1100);
     }
   } else if (fx.kind === "auction") {
     if (!quiet && host) {

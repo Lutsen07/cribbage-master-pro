@@ -88,6 +88,11 @@ async function run(engine, name) {
 
   await page.waitForFunction(() => !document.querySelector("#fx-layer .fx-coin, #fx-layer .fx-deed, #fx-layer .fx-house, .board.land-zoom"));
   await page.click("#settings");
+  await page.waitForSelector("#fewer-toggle");
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector("[data-settings]");
+    return !!sheet && sheet.getAnimations().every((anim) => anim.playState !== "running");
+  });
   await page.click("#fewer-toggle");
   await page.click("[data-close]");
   await page.waitForFunction(() => window.__landlord.prefs().fewer);

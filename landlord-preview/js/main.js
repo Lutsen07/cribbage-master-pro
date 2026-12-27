@@ -55,6 +55,7 @@ let moveAnim = null;
 let cardHold = false;
 let tumbleUntil = 0;
 let tumbleTimer = 0;
+let zoomTimer = 0;
 let pendingMove = null;
 let pendingFrom = null;
 let pendingMoverId = null;
@@ -332,6 +333,7 @@ function beginMove(before, after) {
           if (!moveAnim) return;
           moveAnim = null;
           flushFx();
+          if (landing?.space != null) zoomToLanding(landing.space);
           render();
         }, hopMs);
         return;
@@ -2077,11 +2079,39 @@ setupEl.addEventListener("input", (e) => {
   setup.players[Number(input.dataset.name)].name = input.value;
 });
 
+function zoomToLanding(index) {
+  if (prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const space = boardEl.querySelector(`[data-space="${index}"]`);
+  if (!space) return;
+  const board = boardEl.getBoundingClientRect();
+  const spot = space.getBoundingClientRect();
+  const x = ((spot.left + spot.width / 2) - board.left) / board.width * 100;
+  const y = ((spot.top + spot.height / 2) - board.top) / board.height * 100;
+  boardEl.style.transformOrigin = `${x}% ${y}%`;
+  boardEl.classList.add("land-zoom");
+  window.clearTimeout(zoomTimer);
+  zoomTimer = window.setTimeout(() => boardEl.classList.remove("land-zoom"), 900);
+}
+
+function skipBoardMoment() {
+  boardEl.classList.remove("land-zoom");
+  window.clearTimeout(zoomTimer);
+  if (fxLayerBusy() || boardFxBusy()) {
+    clearFx();
+    hideShort(true);
+    cardHold = false;
+    render();
+    return true;
+  }
+  return false;
+}
+
 boardEl.addEventListener("click", (e) => {
   if (moveAnim) {
     skipMove();
     return;
   }
+  if (skipBoardMoment()) return;
   const space = e.target.closest("[data-space]");
   if (!space || !state) return;
   showDeed(Number(space.dataset.space));

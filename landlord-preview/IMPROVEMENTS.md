@@ -13,10 +13,10 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 7 | Start | Polished start screen with a lit board preview and big Play button | The first screen should feel like a finished game | done | #17 |
 | 8 | Setup | Token picking with large cast pieces, colors, and names | Families choose a piece before the first roll | done | #17 |
 | 9 | Dice | Juicier dice roll with weight, bounce, and a clear total | The roll is the moment everyone watches | done | #17 |
-| 10 | Camera | Smooth zoom onto the landing space, then back to the full board | Landing should feel like the board noticed | todo | |
-| 11 | Cards | Full card-draw reveal with a flip, deck color, and readable text | Chance and Community Chest should feel like an event | todo | |
-| 12 | Buy | Signature buy animation: deed slides in, cash flies, owner color stamps the space | Buying is the heart of the game | todo | |
-| 13 | Build | House drop and hotel rise animations on the street | Building should be visible from across the table | todo | |
+| 10 | Camera | Smooth zoom onto the landing space, then back to the full board | Landing should feel like the board noticed | done | #18 |
+| 11 | Cards | Full card-draw reveal with a flip, deck color, and readable text | Chance and Community Chest should feel like an event | done | #18 |
+| 12 | Buy | Signature buy animation: deed slides in, cash flies, owner color stamps the space | Buying is the heart of the game | done | #18 |
+| 13 | Build | House drop and hotel rise animations on the street | Building should be visible from across the table | done | #18 |
 | 14 | Auction | Animated auction stage with bids, passes, and a winning stamp | Auctions are currently a plain sheet | todo | |
 | 15 | Trade | Two-sided trade table with both offers visible at once | Families need to see what each person gives | todo | |
 | 16 | Turn | Clear end-of-turn flow: what happened, then a big End turn | Pass-and-play stalls when the next step is unclear | todo | |
@@ -26,8 +26,8 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 20 | Sound | Ambient table sound and light music, with mute | A quiet room still feels like game night | todo | |
 | 21 | Feel | Haptic-style button press, dice thud, and cash tick | Touches should answer back | todo | |
 | 22 | Jail | Jail arrival and release scenes with the bars and the cast | Jail is a story beat, not just a label | todo | |
-| 23 | Rent | Rent moment: payer cash drops, owner cash rises, amount stays on screen | Money moving is the drama | todo | |
-| 24 | GO | Passing GO sends a $200 burst along the corner | The salary should be seen, not only logged | todo | |
+| 23 | Rent | Rent moment: payer cash drops, owner cash rises, amount stays on screen | Money moving is the drama | done | #18 |
+| 24 | GO | Passing GO sends a $200 burst along the corner | The salary should be seen, not only logged | done | #18 |
 | 25 | Hotels | Hotel placement gets its own short scene | A hotel is rarer than a house | todo | |
 | 26 | Board | Owned streets glow in the owner's color without covering the name | A glance should show who owns the block | todo | |
 | 27 | Setup | Player count and Free Parking choice as large illustrated cards | Setup should be obvious on a shared iPad | todo | |
@@ -48,7 +48,7 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 42 | UI | Keep the turn banner one line at 1024 in WebKit | The banner renders taller in WebKit than in Chromium | todo | |
 | 43 | Auction | Remove the duplicate Bid and Pass buttons if both copies are real | Auction actions may appear in the sheet and the action column | todo | |
 | 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | todo | |
-| 45 | Style | Keep Willa, Ned, and Juniper as the only cast in every new scene | The preview already has its own people | todo | |
+| 45 | Bugs | Open sheets sit above every board animation | History opened during a build can be covered by the animation | done | #18 |
 | 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | #15 |
 | 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | done | #17 |
 | 48 | Flow | Show a tap-to-skip hint, and speed up long token walks | A walk can take 3–7 seconds with no hint | done | #17 |

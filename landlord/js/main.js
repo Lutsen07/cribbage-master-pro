@@ -23,12 +23,13 @@ import {
 import { tokenSvg } from "./tokens.js?v=polish9y";
 import { landingMessage } from "./landing.js?v=polish9y";
 import { boardTileLabel } from "./board-label.js?v=polish9y";
+import { groupArt, specialArt } from "./board-art.js?v=polish9y";
 import { noticesFromLog } from "./notices.js?v=polish9y";
-import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns } from "./history.js?v=polish9y";
+import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns, endGameStats } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
 import { pieceHtml } from "./pieces.js?v=polish9y";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9y";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound, tapFeel } from "./audio.js?v=polish9y";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti, stopCelebration, pauseCelebration } from "./fx.js?v=polish9y";
 import { castSvg } from "./cast.js?v=polish9y";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
@@ -55,6 +56,7 @@ let moveAnim = null;
 let cardHold = false;
 let tumbleUntil = 0;
 let tumbleTimer = 0;
+let zoomTimer = 0;
 let pendingMove = null;
 let pendingFrom = null;
 let pendingMoverId = null;
@@ -66,6 +68,7 @@ let cashHold = {};
 let cashHoldTimer = 0;
 let recapTurnShown = 0;
 let historyOpen = false;
+let handoffSeenTurn = 0;
 let pendingFx = null;
 let streetForm = "full";
 let railForm = "full";
@@ -97,7 +100,18 @@ window.__landlordCashTick = (playerId, value, done) => {
   else cashHold[playerId] = value;
 };
 let prefs = loadPrefs();
+let resumePrompt = false;
 document.body.classList.toggle("fewer-motion", !!prefs.fewer);
+
+function applyTableMood() {
+  const night = prefs.night !== false;
+  document.body.classList.toggle("night-table", night);
+  document.body.classList.toggle("mood-still", !!prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const turn = state?.historyMeta?.turn || 1;
+  document.body.dataset.mood = !night ? "day" : turn < 8 ? "warm" : turn < 18 ? "dusk" : "cool";
+}
+
+applyTableMood();
 
 function freshSetup() {
   return {
@@ -213,7 +227,9 @@ function renderSetup() {
   setupEl.innerHTML = `
     <div class="setup-scroll title-screen">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <p class="logo-kicker">Pass the iPad. Play together.</p>
       <h1 class="logo-shine">Landlord</h1>
+      <p class="logo-sub">Choose a piece, then start the game.</p>
       <div class="cast-line">
         <span class="cast-mini">${castSvg("willa", "grin")}<b>Willa</b></span>
         <span class="cast-mini">${castSvg("ned", "smile")}<b>Ned</b></span>
@@ -221,7 +237,7 @@ function renderSetup() {
       </div>
       ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
       <div class="setup-row count-row" id="count-row">
-        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n}</button>`).join("")}
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" class="setup-choice ${setup.count === n ? "on" : ""}" data-count="${n}" aria-label="${n} players" aria-pressed="${setup.count === n ? "true" : "false"}"><b>${n}</b><span>players</span></button>`).join("")}
       </div>
       <div class="player-grid">
       ${setup.players.slice(0, setup.count).map((p, i) => `
@@ -230,23 +246,24 @@ function renderSetup() {
           <span class="token-hero" aria-hidden="true">${tokenSvg(p.token)}</span>
           <div class="player-card-body">
             <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}" aria-label="Name">
-            <div class="token-picks">
+            <div class="token-name">${escapeAttr(TOKENS.find((t) => t.id === p.token)?.name || p.token)}</div>
+            <div class="token-picks" role="group" aria-label="Choose a token for ${escapeAttr(p.name)}">
               ${TOKENS.map((t) => {
                 const mine = p.token === t.id;
                 const used = taken.has(t.id) && !mine;
-                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}" aria-label="${t.name}" aria-pressed="${mine ? "true" : "false"}">${tokenSvg(t.id)}</button>`;
               }).join("")}
             </div>
           </div>
         </div>
       `).join("")}
       </div>
-      <div class="toggle">
-        <span>Free Parking pot</span>
-        <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
-      </div>
+      <button type="button" class="setup-choice pot-card ${setup.freeParkingPot ? "on" : ""}" id="pot-toggle" aria-label="Free Parking pot: ${setup.freeParkingPot ? "on" : "off"}" aria-pressed="${setup.freeParkingPot ? "true" : "false"}">
+        <b>Free Parking</b>
+        <span>${setup.freeParkingPot ? "Pot on" : "Pot off"}</span>
+      </button>
       <div class="setup-bar">
-        <button type="button" class="primary start-glow" id="start">Start game</button>
+        <button type="button" class="primary start-glow" id="start">Play</button>
         ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
       </div>
     </div>
@@ -314,7 +331,7 @@ function beginMove(before, after) {
     pendingFrom = null;
     pendingMoverId = null;
     moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
-    const hopMs = prefs.fewer ? 70 : 440;
+    const hopMs = prefs.fewer ? 70 : (steps.length > 6 ? 180 : 320);
     const tick = () => {
       if (!moveAnim) return;
       const from = moveAnim.shown;
@@ -323,13 +340,17 @@ function beginMove(before, after) {
       playSound("hop");
       renderBoard();
       fitTokens();
+      followCamera(moveAnim.shown);
       try { hopPiece(mover.id, from, moveAnim.shown); } catch (err) { console.warn(err); }
       if (moveAnim.index >= moveAnim.steps.length) {
         moveAnim.timer = window.setTimeout(() => {
           if (!moveAnim) return;
           moveAnim = null;
+          followCamera(null);
           flushFx();
+          if (landing?.space != null) zoomToLanding(landing.space);
           render();
+          bounceLanding();
         }, hopMs);
         return;
       }
@@ -423,12 +444,14 @@ function skipMove() {
     piece.classList.remove("hopping");
   });
   if (!moveAnim) {
+    followCamera(null);
     flushFx();
     render();
     return;
   }
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
+  followCamera(null);
   flushFx();
   render();
 }
@@ -522,9 +545,18 @@ function fitBoard() {
   boardEl.style.height = "100%";
   boardEl.style.setProperty("--space-font", "16px");
   const ui = document.getElementById("center-ui");
-  const board = boardEl.getBoundingClientRect();
-  const side = boardEl.querySelector("[data-space='11']")?.getBoundingClientRect();
-  const top = boardEl.querySelector("[data-space='21']")?.getBoundingClientRect();
+  // Zoom and camera moves transform the board. Layout must use the untransformed size,
+  // or a redraw during the animation shifts the Build button and Playwright sees it move.
+  const transformed = boardEl.classList.contains("land-zoom")
+    || boardEl.classList.contains("cam-follow")
+    || document.body.classList.contains("jail-cam");
+  const board = transformed
+    ? { width: boardEl.offsetWidth, height: boardEl.offsetHeight }
+    : boardEl.getBoundingClientRect();
+  const sideNode = boardEl.querySelector("[data-space='11']");
+  const topNode = boardEl.querySelector("[data-space='21']");
+  const side = !sideNode ? null : transformed ? { width: sideNode.offsetWidth } : sideNode.getBoundingClientRect();
+  const top = !topNode ? null : transformed ? { height: topNode.offsetHeight } : topNode.getBoundingClientRect();
   if (ui && side && top) {
     ui.style.width = `${Math.max(0, Math.floor(board.width - side.width * 2))}px`;
     ui.style.height = `${Math.max(0, Math.floor(board.height - top.height * 2))}px`;
@@ -1025,18 +1057,27 @@ function spaceNameHtml(name) {
 }
 
 function spaceGlyph(sp) {
+  const rich = specialArt(sp);
+  if (rich) return rich;
   const common = `class="glyph" viewBox="0 0 32 32" aria-hidden="true"`;
-  if (sp.type === "railroad") return `<svg ${common}><rect x="6" y="8" width="20" height="12" rx="2" fill="#2c3e50"/><rect x="9" y="11" width="6" height="5" fill="#f4efe4"/><rect x="17" y="11" width="6" height="5" fill="#f4efe4"/><circle cx="11" cy="23" r="3" fill="#1c1915"/><circle cx="21" cy="23" r="3" fill="#1c1915"/></svg>`;
-  if (sp.type === "utility" && sp.index === 12) return `<svg ${common}><path d="M18 3L8 18h7l-1 11 12-17h-7z" fill="#c9a227"/></svg>`;
-  if (sp.type === "utility") return `<svg ${common}><path d="M16 4c6 8 8 12 8 16a8 8 0 1 1-16 0c0-4 2-8 8-16z" fill="#3d7ea6"/></svg>`;
-  if (sp.type === "chance") return `<svg ${common}><circle cx="16" cy="16" r="12" fill="#c0392b"/><text x="16" y="21" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">?</text></svg>`;
-  if (sp.type === "chest") return `<svg ${common}><rect x="5" y="12" width="22" height="14" rx="2" fill="#8a5a2b"/><rect x="5" y="8" width="22" height="6" rx="2" fill="#c9a227"/><rect x="14" y="15" width="4" height="6" fill="#f4efe4"/></svg>`;
-  if (sp.type === "tax") return `<svg ${common}><rect x="8" y="4" width="16" height="24" rx="2" fill="#f4efe4" stroke="#1c1915"/><path d="M12 12h8M12 17h8M12 22h5" stroke="#1c1915" stroke-width="1.6"/></svg>`;
   if (sp.type === "go") return `<svg ${common}><circle cx="16" cy="16" r="13" fill="#e7f6d8"/><path d="M6 16h12" stroke="#1e8449" stroke-width="3.2" stroke-linecap="round"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
   if (sp.type === "jail") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="3" fill="#efe6d4" stroke="#1c1915" stroke-width="1.8"/><path d="M11 5v22M16 5v22M21 5v22M5 12h22M5 20h22" stroke="#1c1915" stroke-width="1.5"/></svg>`;
   if (sp.type === "parking") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="5" fill="#1f6feb"/><path d="M12 23V9h6a4 4 0 0 1 0 8h-6" fill="none" stroke="#fff" stroke-width="2.2"/></svg>`;
   if (sp.type === "gotojail") return `<svg ${common}><rect x="6" y="7" width="20" height="18" rx="2" fill="#f8d7d2" stroke="#9b2226" stroke-width="1.8"/><path d="M11 7v18M16 7v18M21 7v18" stroke="#9b2226" stroke-width="1.5"/><path d="M8 16h16" stroke="#9b2226" stroke-width="1.5"/></svg>`;
   return "";
+}
+
+function cornerCast(kind) {
+  const who = kind === "go" ? "willa" : kind === "parking" ? "ned" : "juniper";
+  const mood = kind === "gotojail" || kind === "jail" ? "stern" : "grin";
+  return `<span class="corner-cast" aria-hidden="true">${castSvg(who, mood)}</span>`;
+}
+
+function ownsFullSet(index) {
+  const sp = SPACES[index];
+  const owner = state.props[index]?.owner;
+  if (owner == null || !sp.group || !GROUP_MEMBERS[sp.group]) return false;
+  return GROUP_MEMBERS[sp.group].every((i) => state.props[i].owner === owner);
 }
 
 function buildingMarks(houses) {
@@ -1107,23 +1148,24 @@ function renderBoard() {
     const tokens = here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("");
     let face = "";
     if (sp.type === "go") {
-      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      face = `${cornerCast("go")}<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else if (sp.type === "jail") {
       const jailed = here.filter((p) => p.inJail);
       const visiting = here.filter((p) => !p.inJail);
-      face = `<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
+      face = `${cornerCast("jail")}<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
     } else if (corner) {
-      face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      face = `${cornerCast(sp.type)}<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else {
       face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
-        ${spaceGlyph(sp)}
+        ${sp.type === "street" ? groupArt(sp.group) : spaceGlyph(sp)}
         <span class="nm">${spaceNameHtml(boardDisplayName(sp))}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         <span class="houses">${marks}</span>
         <span class="tokens" data-count="${here.length}">${tokens}</span>`;
     }
+    const ownedClass = owner && sp.type === "street" ? ` owned${ownsFullSet(i) ? " set" : ""}` : "";
     cells.push(`
-      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+      <button type="button" class="space ${corner ? "corner" : ""}${ownedClass} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${owner ? `--own:${owner.color};` : ""}${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${face}
         ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
@@ -1245,6 +1287,8 @@ function diceHtml() {
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : diceIdlePrompt()}</p>
+    <p class="doubles-call" id="doubles-call" ${state.dice && state.dice[0] === state.dice[1] ? "" : "hidden"}>Doubles!</p>
+    <p class="skip-hint" id="skip-hint" hidden>Tap the board to skip</p>
   </div>`;
 }
 
@@ -1264,7 +1308,7 @@ function maybeAnimateDice() {
   if (reduce) return;
   stage.classList.add("tumbling");
   stage.querySelectorAll(".die").forEach((die) => die.classList.add("rolling"));
-  tumbleUntil = performance.now() + 900;
+  tumbleUntil = performance.now() + 1000;
   document.body.classList.add("motion-busy");
   playSound("roll");
   const tumbleEnd = {
@@ -1288,15 +1332,21 @@ function maybeAnimateDice() {
       { transform: `rotateX(${spinX * 0.55}deg) rotateY(${-spinY * 0.62}deg)`, offset: 0.5 },
       { transform: `rotateX(${spinX * 0.82}deg) rotateY(${spinY * 0.86}deg)`, offset: 0.76 },
       { transform: tumbleEnd[value] || tumbleEnd[1] },
-    ], { duration: 820, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
+    ], { duration: 980, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
   });
   stage.querySelector(".dice-pair")?.animate([
-    { transform: "translateY(0) scale(1, 1)" },
-    { transform: "translateY(-16px) scale(1.04, 0.96)", offset: 0.22 },
-    { transform: "translateY(-4px) scale(0.96, 1.06)", offset: 0.48 },
-    { transform: "translateY(-12px) scale(1.03, 0.97)", offset: 0.72 },
-    { transform: "translateY(0) scale(1, 1)" },
-  ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+    { transform: "translateY(-28px) scale(1.08, 0.9) rotate(-8deg)", offset: 0.18 },
+    { transform: "translateY(6px) scale(0.92, 1.1) rotate(6deg)", offset: 0.4 },
+    { transform: "translateY(-16px) scale(1.05, 0.95) rotate(-3deg)", offset: 0.62 },
+    { transform: "translateY(3px) scale(0.98, 1.03) rotate(2deg)", offset: 0.82 },
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+  ], { duration: 980, easing: "cubic-bezier(.18,.8,.2,1)", fill: "forwards" });
+  stage.querySelector(".dice-total")?.animate([
+    { transform: "scale(0.4)", opacity: 0 },
+    { transform: "scale(1.18)", opacity: 1, offset: 0.7 },
+    { transform: "scale(1)", opacity: 1 },
+  ], { duration: 420, delay: 620, easing: "cubic-bezier(.2,.9,.2,1)", fill: "both" });
   window.setTimeout(() => {
     stage.querySelector(".dice-pair")?.getAnimations().forEach((anim) => anim.cancel());
     stage.querySelectorAll(".die").forEach((die) => {
@@ -1304,12 +1354,12 @@ function maybeAnimateDice() {
       die.classList.remove("rolling");
     });
     stage.classList.remove("tumbling");
-  }, 840);
+  }, 1000);
   window.setTimeout(() => {
     tumbleUntil = 0;
     if (!moveAnim) document.body.classList.remove("motion-busy");
     if (state && !moveAnim && !pendingMove) render();
-  }, 900);
+  }, 1000);
 }
 
 function focusPlayer() {
@@ -1428,7 +1478,7 @@ function promptText() {
   if (state.phase === "jail") return `Pay $50, use a card, or roll for doubles.`;
   if (state.phase === "roll" && state.extraRoll) return `Rolled doubles. Roll again.`;
   if (state.phase === "roll") return `Roll the dice.`;
-  if (state.phase === "manage") return `Build, mortgage, or trade, then end the turn.`;
+  if (state.phase === "manage") return `Turn done. Build, mortgage, or trade, then tap End turn.`;
   return state.message || "";
 }
 
@@ -1483,12 +1533,7 @@ function renderActions() {
   }
   actionsEl.classList.toggle("auction-live", state.phase === "auction");
   if (state.phase === "auction") {
-    const actor = state.players.find((x) => x.id === auctionActorId(state));
-    const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
-    const plus10 = state.auction.highBid + 10;
-    const plus50 = state.auction.highBid + 50;
-    bits.push(`<button type="button" class="primary" data-act="bid" data-amount="${min}" ${actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>`);
-    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${plus10}" ${actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button><button type="button" data-act="bid" data-amount="${plus50}" ${actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button><button type="button" data-act="auctionPass">Pass</button></div>`);
+    bits.push(`<p class="auction-wait">Bid or pass on the auction stage.</p>`);
   }
   if (state.phase === "debt") {
     const d = state.debt;
@@ -1502,15 +1547,10 @@ function renderActions() {
     bits.push(`<div class="row"><button type="button" class="icon-build" data-act="manage">${btnIcon("hammer")}Build</button><button type="button" class="icon-trade" data-act="trade">${btnIcon("hands")}Trade</button></div>`);
   }
   if (state.phase === "manage") {
-    bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
+    bits.push(`<button type="button" class="primary end-turn-big" data-act="endTurn">End turn</button>`);
   }
   if (state.phase === "trade") {
-    const t = state.trade;
-    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.fromId, t.give))}</p>`);
-    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.toId, t.want))}</p>`);
-    bits.push(confirmButton(t.fromId, t.confirmFrom));
-    bits.push(confirmButton(t.toId, t.confirmTo));
-    bits.push(`<button type="button" data-act="cancelTrade">Cancel trade</button>`);
+    bits.push(`<p class="trade-summary">Both players confirm on the trade table.</p>`);
   }
   actionsEl.innerHTML = bits.join("");
 }
@@ -1576,7 +1616,45 @@ function showRecap() {
   layer.hidden = false;
   layer.dataset.mode = "recap";
   layer.classList.toggle("still", !!prefs.fewer);
-  layer.innerHTML = `
+  layer.innerHTML = recapCardHtml(groups);
+  const dismiss = () => {
+    recapTurnShown = turn;
+    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
+    save();
+    closeHistoryLayer();
+    render();
+  };
+  bindRecapDismiss(layer, dismiss);
+}
+
+function syncHistoryUi(motionBusy) {
+  const layer = historyLayer();
+  if (!layer) return;
+  if (!state) {
+    closeHistoryLayer();
+    return;
+  }
+  if (state.phase === "gameover") {
+    closeHistoryLayer();
+    return;
+  }
+  if (resumePrompt) {
+    closeHistoryLayer();
+    return;
+  }
+  if (historyOpen) return;
+  if (motionBusy) {
+    if (layer.dataset.mode === "recap") {
+      layer.hidden = true;
+    }
+    return;
+  }
+  if (state.phase === "roll" || state.phase === "jail") showHandoff();
+  else if (layer.dataset.mode === "recap" || layer.dataset.mode === "pass") closeHistoryLayer();
+}
+
+function recapCardHtml(groups) {
+  return `
     <div class="history-recap" id="history-recap" role="dialog" aria-label="Since your last turn">
       <div class="history-kicker">Since your last turn</div>
       <div class="history-recap-list">
@@ -1588,16 +1666,13 @@ function showRecap() {
       </div>
       <button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>
     </div>`;
-  const dismiss = () => {
-    recapTurnShown = turn;
-    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
-    save();
-    closeHistoryLayer();
-    render();
-  };
+}
+
+function bindRecapDismiss(layer, dismiss) {
   layer.querySelector("#history-continue")?.focus();
   const card = layer.querySelector("#history-recap");
   const list = layer.querySelector(".history-recap-list");
+  if (!card || !list) return;
   let scrollGesture = false;
   let startY = 0;
   let startScroll = 0;
@@ -1623,22 +1698,48 @@ function showRecap() {
   });
 }
 
-function syncHistoryUi(motionBusy) {
+function showHandoff() {
   const layer = historyLayer();
-  if (!layer) return;
-  if (!state) {
-    closeHistoryLayer();
+  if (!layer || !state || historyOpen) return;
+  const turn = state.historyMeta?.turn || 1;
+  const handoffSeen = Math.max(handoffSeenTurn, state.historyMeta?.handoffSeenTurn || 0);
+  if (turn <= 1 || handoffSeen === turn) {
+    showRecap();
     return;
   }
-  if (historyOpen) return;
-  if (motionBusy) {
-    if (layer.dataset.mode === "recap") {
-      layer.hidden = true;
+  if (layer.dataset.mode === "pass" && !layer.hidden) return;
+  const p = current();
+  const groups = recapGroups(state);
+  const seen = Math.max(recapTurnShown, state.historyMeta?.recapSeenTurn || 0);
+  const recap = groups.length && seen !== turn ? groups : [];
+  layer.hidden = false;
+  layer.dataset.mode = "pass";
+  layer.classList.toggle("still", !!prefs.fewer);
+  layer.innerHTML = `
+    <div class="pass-screen${recap.length ? " with-recap" : ""}" id="pass-screen" style="--pc:${p.color}" role="dialog" aria-label="Pass the iPad to ${escapeAttr(p.name)}">
+      <div class="pass-head">
+        <span class="pass-token" style="background:${p.color}">${tokenSvg(p.token)}</span>
+        <strong>Pass the iPad to ${escapeAttr(p.name)}</strong>
+      </div>
+      ${recap.length ? recapCardHtml(recap) : `<button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>`}
+    </div>`;
+  const dismiss = () => {
+    handoffSeenTurn = turn;
+    if (state.historyMeta) state.historyMeta.handoffSeenTurn = turn;
+    if (recap.length) {
+      recapTurnShown = turn;
+      if (state.historyMeta) state.historyMeta.recapSeenTurn = turn;
     }
-    return;
-  }
-  if (state.phase === "roll" || state.phase === "jail") showRecap();
-  else if (layer.dataset.mode === "recap") closeHistoryLayer();
+    save();
+    closeHistoryLayer();
+    render();
+  };
+  if (recap.length) bindRecapDismiss(layer, dismiss);
+  else layer.querySelector("#history-continue")?.focus();
+  layer.querySelector("#pass-screen").addEventListener("click", (e) => {
+    if (e.target.closest("#history-recap")) return;
+    dismiss();
+  });
 }
 
 function render() {
@@ -1686,14 +1787,21 @@ function render() {
   } else if (state.phase === "auction" && state.auction) {
     hideShort();
     showAuctionDeed();
+  } else if (state.phase === "trade" && state.trade) {
+    hideShort();
+    showTradeConfirm();
   }
-  else if (overlayEl.dataset.buy || overlayEl.dataset.auction) {
+  else if (overlayEl.dataset.buy || overlayEl.dataset.auction || overlayEl.dataset.trade) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
     delete overlayEl.dataset.auction;
+    delete overlayEl.dataset.trade;
   }
-  if (state.phase === "gameover") {
+  const sheetOpen = !overlayEl.hidden && !overlayEl.classList.contains("victory-layer");
+  document.body.classList.toggle("sheet-open", sheetOpen);
+  pauseCelebration(sheetOpen);
+  if (state.phase === "gameover" && !overlayEl.querySelector("[data-new-game]")) {
     document.body.classList.add("game-over");
     hideShort(true);
     if (!document.querySelector(".winner-token")) clearFx();
@@ -1718,8 +1826,38 @@ function render() {
     paintLandingLabel();
   }
   fitBoard();
+  applyTableMood();
   placeLandingLabel();
+  const skipHint = document.getElementById("skip-hint");
+  if (skipHint) skipHint.hidden = !(moveAnim || pendingMove || tumbleTimer);
   syncHistoryUi(motionBusy || fxBusy);
+  if (resumePrompt) showResumeCard();
+}
+
+function showResumeCard() {
+  if (!state) return;
+  const who = state.players[state.currentIndex];
+  overlayEl.hidden = false;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky resume-card" data-resume-card="1">
+      <div class="sheet-body">
+        <p class="resume-kicker">Saved game</p>
+        <div class="resume-who">
+          <span class="tok" style="background:${who.color}">${tokenSvg(who.token)}</span>
+          <div>
+            <h2>${escapeAttr(who.name)} is up</h2>
+            <p>Turn ${state.historyMeta?.turn || 1}</p>
+          </div>
+        </div>
+        <ul class="resume-cash">
+          ${state.players.map((p) => `<li><span>${escapeAttr(p.name)}</span><b>${p.bankrupt ? "Out" : money(p.cash)}</b></li>`).join("")}
+        </ul>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="resume-continue">Continue</button>
+        <button type="button" id="resume-new">New game</button>
+      </div>
+    </div>`;
 }
 
 function deedCardHtml(index) {
@@ -1775,27 +1913,76 @@ function showBuyDeed(index) {
   `;
 }
 
+function bidChips(amount) {
+  const n = Math.max(1, Math.min(8, Math.ceil((amount || 10) / 10)));
+  return Array.from({ length: n }, (_, i) => `<i class="bid-chip" style="--i:${i}"></i>`).join("");
+}
+
 function showAuctionDeed() {
   const index = state.auction.spaceIndex;
   const actor = state.players.find((x) => x.id === auctionActorId(state));
+  const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
+  const plus10 = state.auction.highBid + 10;
+  const plus50 = state.auction.highBid + 50;
+  const leader = state.players.find((x) => x.id === state.auction.highBidder);
+  const passed = (state.auction.passed || []).map((id) => state.players.find((p) => p.id === id)?.name).filter(Boolean);
   overlayEl.hidden = false;
   overlayEl.dataset.auction = "1";
   delete overlayEl.dataset.buy;
+  delete overlayEl.dataset.trade;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}">
+    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}" data-bid="${state.auction.highBid}">
       <div class="sheet-body auction-body">
         ${deedCardHtml(index)}
-        <div class="auction-side">
+        <div class="auction-side auction-stage">
+          <p class="auction-kicker">Auction</p>
           <p class="auction-bidder">${escapeAttr(actor?.name || "Bidder")}</p>
           <p class="auction-bid">Current bid ${money(state.auction.highBid)}</p>
+          <p class="auction-leader">${leader ? `${escapeAttr(leader.name)} leads` : "No bids yet"}</p>
+          <div class="bid-chips" aria-label="Bid chips">${bidChips(state.auction.highBid)}</div>
+          ${passed.length ? `<p class="auction-passed">Passed: ${passed.map((name) => escapeAttr(name)).join(", ")}</p>` : ""}
         </div>
       </div>
-      <div class="sheet-foot">
-        <button type="button" class="primary" data-act="bid" data-amount="${state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement}">Bid ${money(state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement)}</button>
+      <div class="sheet-foot auction-foot">
+        <button type="button" class="primary" data-act="bid" data-amount="${min}" ${!actor || actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>
+        <button type="button" data-act="bid" data-amount="${plus10}" ${!actor || actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button>
+        <button type="button" data-act="bid" data-amount="${plus50}" ${!actor || actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button>
         <button type="button" data-act="auctionPass">Pass</button>
       </div>
     </div>
   `;
+}
+
+function showTradeConfirm() {
+  const t = state.trade;
+  const from = state.players[t.fromId];
+  const to = state.players[t.toId];
+  overlayEl.hidden = false;
+  overlayEl.dataset.trade = "1";
+  delete overlayEl.dataset.buy;
+  delete overlayEl.dataset.auction;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky trade-confirm" data-trade-confirm="1">
+      <div class="sheet-body">
+        <h2>Confirm trade</h2>
+        <p class="trade-handshake">${t.confirmFrom && t.confirmTo ? "Handshake" : "Both players confirm"}</p>
+        <div class="trade-sides">
+          <section class="trade-side" style="--pc:${from.color}">
+            <span class="pass-token" style="background:${from.color}">${tokenSvg(from.token)}</span>
+            <p>${escapeAttr(tradeSideText(t.fromId, t.give))}</p>
+            ${confirmButton(t.fromId, t.confirmFrom)}
+          </section>
+          <section class="trade-side" style="--pc:${to.color}">
+            <span class="pass-token" style="background:${to.color}">${tokenSvg(to.token)}</span>
+            <p>${escapeAttr(tradeSideText(t.toId, t.want))}</p>
+            ${confirmButton(t.toId, t.confirmTo)}
+          </section>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" data-act="cancelTrade">Cancel trade</button>
+      </div>
+    </div>`;
 }
 
 function showCard(cardId) {
@@ -1846,19 +2033,27 @@ function showWinner() {
     if (a.bankrupt !== b.bankrupt) return a.bankrupt ? 1 : -1;
     return standingWorth(b) - standingWorth(a) || a.id - b.id;
   });
+  const stats = endGameStats(state);
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
+        <div class="winner-art" aria-hidden="true">${castSvg("willa", "grin")}</div>
         <div class="trophy" aria-hidden="true">🏆</div>
         <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
+        <div class="end-stats" data-end-stats>
+          <div><b>${stats.turns}</b><span>Turns</span></div>
+          <div><b>${money(stats.rent)}</b><span>Rent collected</span></div>
+          <div><b>${stats.biggest.amount ? money(stats.biggest.amount) : "—"}</b><span>Biggest deal</span></div>
+        </div>
+        <p class="biggest-deal">${escapeAttr(stats.biggest.text)}</p>
         <ol class="standings">
           ${standings.map((p, i) => `<li class="${p.bankrupt ? "out" : ""}"><span>${i + 1}. ${escapeAttr(p.name)}</span><span>${p.bankrupt ? "Out" : money(standingWorth(p))}</span></li>`).join("")}
         </ol>
       </div>
       <div class="sheet-foot">
-        <button type="button" class="primary" id="winner-new">New game</button>
+        <button type="button" class="primary" id="winner-rematch">Rematch</button>
       </div>
     </div>
   `;
@@ -1974,11 +2169,12 @@ function showManage() {
     const sp = SPACES[idx];
     const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
     const count = buildingLabel(sp, state.props[idx].houses);
-    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
+    const canBuild = sp.type === "street" && !buildCheck(state, p.id, idx);
+    html += `<div class="hold-item manage-row${canBuild ? " can-build" : ""}" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
     if (sp.type === "street") {
       html += state.props[idx].houses === 4
         ? `<button type="button" data-hotel="${idx}">Hotel</button> `
-        : `<button type="button" data-build="${idx}" ${buildCheck(state, p.id, idx) ? "disabled" : ""}>Build</button> `;
+        : `<button type="button" data-build="${idx}" ${canBuild ? "" : "disabled"}>Build</button> `;
       html += `<button type="button" data-sell="${idx}" ${sellCheck(state, p.id, idx) ? "disabled" : ""}>Sell</button> `;
     }
     if (state.props[idx].mortgaged) html += `<button type="button" data-unmortgage="${idx}">Unmortgage</button>`;
@@ -1991,11 +2187,21 @@ function showManage() {
   fitWholeWords();
 }
 
+function readTradeCash() {
+  if (!tradeDraft) return;
+  const give = overlayEl.querySelector("#give-cash");
+  const want = overlayEl.querySelector("#want-cash");
+  if (give) tradeDraft.giveCash = Number(give.value || 0);
+  if (want) tradeDraft.wantCash = Number(want.value || 0);
+}
+
 function showTrade() {
   const from = current();
   const others = state.players.filter((p) => !p.bankrupt && p.id !== from.id);
   if (!tradeDraft) {
     tradeDraft = { toId: others[0].id, giveCash: 0, wantCash: 0, give: [], want: [] };
+  } else {
+    readTradeCash();
   }
   const to = state.players[tradeDraft.toId];
   const list = (playerId, key) => Object.keys(state.props).filter((i) => state.props[i].owner === playerId).map((i) => {
@@ -2006,19 +2212,22 @@ function showTrade() {
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky">
+    <div class="sheet sheet-sticky trade-table" data-trade-table="1">
       <div class="sheet-body">
         <h2>Trade</h2>
-        <p>${escapeAttr(from.name)} trades with</p>
         <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
-        <p>${escapeAttr(from.name)} gives cash</p>
-        <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
-        <p>Properties</p>
-        <div class="trade-props">${list(from.id, "give")}</div>
-        <p>${escapeAttr(to.name)} gives cash</p>
-        <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
-        <p>Properties</p>
-        <div class="trade-props">${list(to.id, "want")}</div>
+        <div class="trade-sides">
+          <section class="trade-side" style="--pc:${from.color}">
+            <h3><span class="tok" style="background:${from.color}">${tokenSvg(from.token)}</span> ${escapeAttr(from.name)} gives</h3>
+            <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" aria-label="${escapeAttr(from.name)} cash">
+            <div class="trade-props">${list(from.id, "give")}</div>
+          </section>
+          <section class="trade-side" style="--pc:${to.color}">
+            <h3><span class="tok" style="background:${to.color}">${tokenSvg(to.token)}</span> ${escapeAttr(to.name)} gives</h3>
+            <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" aria-label="${escapeAttr(to.name)} cash">
+            <div class="trade-props">${list(to.id, "want")}</div>
+          </section>
+        </div>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" id="offer-trade">Offer trade</button>
@@ -2048,7 +2257,9 @@ setupEl.addEventListener("click", (e) => {
       token: p.token,
       color: PLAYER_COLORS[i],
     }));
-    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed: Date.now() >>> 0 });
+    const seedParam = Number(new URLSearchParams(location.search).get("seed"));
+    const seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam >>> 0 : Date.now() >>> 0;
+    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed });
     seedHistory(state);
     save();
     render();
@@ -2064,11 +2275,90 @@ setupEl.addEventListener("input", (e) => {
   setup.players[Number(input.dataset.name)].name = input.value;
 });
 
+function followCamera(index) {
+  const slot = document.getElementById("stage") || boardEl.parentElement;
+  if (slot) slot.style.overflow = "hidden";
+  if (index == null || prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    boardEl.style.translate = "";
+    boardEl.classList.remove("cam-follow");
+    return;
+  }
+  const space = boardEl.querySelector(`[data-space="${index}"]`);
+  if (!space) return;
+  const board = boardEl.getBoundingClientRect();
+  const spot = space.getBoundingClientRect();
+  const dx = Math.max(-16, Math.min(16, (board.left + board.width / 2) - (spot.left + spot.width / 2))) * 0.18;
+  const dy = Math.max(-16, Math.min(16, (board.top + board.height / 2) - (spot.top + spot.height / 2))) * 0.18;
+  boardEl.classList.add("cam-follow");
+  boardEl.style.translate = `${dx}px ${dy}px`;
+}
+
+function bounceLanding() {
+  if (!landing || prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const piece = document.querySelector(`[data-piece="${landing.playerId}"]`);
+  if (!piece) return;
+  piece.classList.remove("land-bounce");
+  void piece.offsetWidth;
+  piece.classList.add("land-bounce");
+}
+
+function zoomToLanding(index) {
+  if (prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const space = boardEl.querySelector(`[data-space="${index}"]`);
+  if (!space) return;
+  const board = boardEl.getBoundingClientRect();
+  const spot = space.getBoundingClientRect();
+  const x = ((spot.left + spot.width / 2) - board.left) / board.width * 100;
+  const y = ((spot.top + spot.height / 2) - board.top) / board.height * 100;
+  boardEl.style.transformOrigin = `${x}% ${y}%`;
+  boardEl.classList.add("land-zoom");
+  window.clearTimeout(zoomTimer);
+  zoomTimer = window.setTimeout(() => boardEl.classList.remove("land-zoom"), 900);
+}
+
+function skipBoardMoment() {
+  const zooming = boardEl.classList.contains("land-zoom");
+  boardEl.classList.remove("land-zoom");
+  window.clearTimeout(zoomTimer);
+  if (fxLayerBusy() || boardFxBusy()) {
+    clearFx();
+    hideShort(true);
+    cardHold = false;
+    render();
+    return true;
+  }
+  return zooming;
+}
+
+function boardSkipRunning() {
+  return boardEl.classList.contains("land-zoom")
+    || !!document.querySelector("#fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp");
+}
+
+let swallowSkipGesture = false;
+
+document.addEventListener("pointerdown", (event) => {
+  if (!state || event.button) return;
+  if (!boardSkipRunning()) return;
+  skipBoardMoment();
+  swallowSkipGesture = true;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
+document.addEventListener("click", (event) => {
+  if (!swallowSkipGesture) return;
+  swallowSkipGesture = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+
 boardEl.addEventListener("click", (e) => {
   if (moveAnim) {
     skipMove();
     return;
   }
+  if (skipBoardMoment()) return;
   const space = e.target.closest("[data-space]");
   if (!space || !state) return;
   showDeed(Number(space.dataset.space));
@@ -2082,20 +2372,40 @@ playersEl.addEventListener("click", (e) => {
 
 actionsEl.addEventListener("click", onAction);
 overlayEl.addEventListener("click", (e) => {
+  if (e.target.closest("#resume-continue")) {
+    resumePrompt = false;
+    const turn = state?.historyMeta?.turn || 1;
+    handoffSeenTurn = turn;
+    recapTurnShown = turn;
+    if (state?.historyMeta) {
+      state.historyMeta.handoffSeenTurn = turn;
+      state.historyMeta.recapSeenTurn = turn;
+    }
+    save();
+    overlayEl.hidden = true;
+    overlayEl.innerHTML = "";
+    render();
+    return;
+  }
+  if (e.target.closest("#resume-new")) {
+    askNewGame();
+    return;
+  }
   if (e.target === overlayEl || e.target.closest("[data-close]")) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
-    if (state?.phase === "buy") render();
+    if (state?.phase === "buy" || state?.phase === "gameover") render();
     return;
   }
-  if (e.target.closest("#winner-new")) {
-    askNewGame();
+  if (e.target.closest("#winner-rematch") || e.target.closest("#winner-new")) {
+    askNewGame(!!e.target.closest("#winner-rematch"));
     return;
   }
   if (e.target.closest("#offer-trade")) {
-    const giveCash = Number(overlayEl.querySelector("#give-cash").value || 0);
-    const wantCash = Number(overlayEl.querySelector("#want-cash").value || 0);
+    readTradeCash();
+    const giveCash = tradeDraft.giveCash;
+    const wantCash = tradeDraft.wantCash;
     overlayEl.hidden = true;
     dispatch({
       type: "proposeTrade",
@@ -2192,8 +2502,14 @@ function onAction(e) {
   dispatch({ type: act === "bid" ? "auctionBid" : act });
 }
 
-function askNewGame() {
+let rematchPending = false;
+
+function askNewGame(rematch = false) {
+  rematchPending = !!rematch && !!state;
+  pauseCelebration(true);
+  if (rematchPending) stopCelebration();
   overlayEl.hidden = false;
+  overlayEl.classList.remove("victory-layer");
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky" data-new-game="1">
       <div class="sheet-body">
@@ -2208,13 +2524,35 @@ function askNewGame() {
   `;
   overlayEl.querySelector("#cancel-new").focus();
   overlayEl.querySelector("#confirm-new").onclick = () => {
+    const roster = rematchPending && state
+      ? state.players.map((p) => ({ name: p.name, token: p.token, color: p.color }))
+      : null;
+    const pot = rematchPending && state ? !!state.settings.freeParkingPot : setup.freeParkingPot;
     localStorage.removeItem(SAVE_KEY);
-    state = null;
     landing = null;
     turnNotices = [];
     moveAnim = null;
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
+    overlayEl.classList.remove("victory-layer");
+    document.body.classList.remove("game-over", "celebrate", "celebrating");
+    delete document.body.dataset.confetti;
+    stopCelebration();
+    resumePrompt = false;
+    if (roster) {
+      setup.count = roster.length;
+      roster.forEach((p, i) => {
+        setup.players[i].name = p.name;
+        setup.players[i].token = p.token;
+      });
+      setup.freeParkingPot = pot;
+      state = createGame({ players: roster, freeParkingPot: pot, seed: Date.now() >>> 0 });
+      seedHistory(state);
+      save();
+    } else {
+      state = null;
+    }
+    rematchPending = false;
     render();
   };
 }
@@ -2241,14 +2579,19 @@ document.addEventListener("keydown", (e) => {
   render();
 });
 document.getElementById("short-layer")?.addEventListener("click", hideShort);
-document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
+document.addEventListener("pointerdown", (e) => {
+  unlockAudio();
+  if (e.target.closest("button")) tapFeel(e.target.closest("[data-act=roll], #dice-roll") ? "roll" : "tap");
+}, { once: false });
 
 function showSettings() {
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet" data-settings="1">
     <h2>Settings</h2>
     <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
+    <div class="toggle"><span>Music</span><button type="button" id="music-toggle">${prefs.music ? "On" : "Off"}</button></div>
     <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>Night lighting</span><button type="button" id="night-toggle">${prefs.night !== false ? "On" : "Off"}</button></div>
     <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
     <p>${state?.settings.freeParkingPot ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot." : "Official rules: Free Parking does nothing."}</p>
     <button type="button" class="primary" data-close="1">Done</button>
@@ -2260,10 +2603,19 @@ overlayEl.addEventListener("click", (e) => {
     prefs = savePrefs({ ...prefs, mute: !prefs.mute });
     e.target.textContent = prefs.mute ? "Muted" : "On";
     unlockAudio();
+  } else if (e.target.id === "music-toggle") {
+    prefs = savePrefs({ ...prefs, music: !prefs.music });
+    e.target.textContent = prefs.music ? "On" : "Off";
+    unlockAudio();
   } else if (e.target.id === "fewer-toggle") {
     prefs = savePrefs({ ...prefs, fewer: !prefs.fewer });
     document.body.classList.toggle("fewer-motion", !!prefs.fewer);
     e.target.textContent = prefs.fewer ? "On" : "Off";
+    applyTableMood();
+  } else if (e.target.id === "night-toggle") {
+    prefs = savePrefs({ ...prefs, night: prefs.night === false });
+    e.target.textContent = prefs.night !== false ? "On" : "Off";
+    applyTableMood();
   }
 });
 
@@ -2327,6 +2679,7 @@ const savedRaw = localStorage.getItem(SAVE_KEY);
 const saved = load();
 if (saved && saved.phase !== "gameover") {
   state = saved;
+  resumePrompt = true;
 }
 try {
   render();

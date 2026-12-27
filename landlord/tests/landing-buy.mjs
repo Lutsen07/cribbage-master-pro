@@ -25,6 +25,7 @@ const landed = await page.locator("#land-label").innerText();
 if (!/buy/i.test(landed) || !/\$60/.test(landed) || /own property/i.test(landed)) {
   throw new Error("landing banner before buy: " + landed);
 }
+await page.waitForFunction(() => !document.getElementById("board").classList.contains("land-zoom"));
 await page.locator("[data-buy-deed] [data-act=buy]").click();
 await page.waitForFunction(() => /Bought Baltic Avenue for \$60/.test(document.getElementById("land-label")?.textContent || ""));
 const bought = await page.locator("#land-label").innerText();

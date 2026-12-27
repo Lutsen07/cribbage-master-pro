@@ -17,6 +17,7 @@ async function playTurn(page, a, b, buy) {
   await page.evaluate(({ a, b }) => window.__landlord.forceDice([a, b]), { a, b });
   await page.click("[data-act=roll]");
   await waitIdle(page);
+  await page.waitForFunction(() => !document.getElementById("board").classList.contains("land-zoom"));
   if (buy && await page.locator("#overlay [data-act=buy]").count()) await page.click("#overlay [data-act=buy]");
   else if (await page.locator("#overlay [data-act=decline]").count()) await page.click("#overlay [data-act=decline]");
   await waitIdle(page);

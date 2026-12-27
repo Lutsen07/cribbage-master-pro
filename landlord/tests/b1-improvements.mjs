@@ -77,6 +77,7 @@ async function run(engine, name) {
     if (focused !== "history-continue") throw new Error(name + " continue not focused " + focused);
     await page.click("#history-continue");
     await page.reload({ waitUntil: "networkidle" });
+    if (await page.locator("#resume-continue").count()) await page.click("#resume-continue");
     await page.waitForSelector("[data-act=roll]");
     await page.waitForTimeout(200);
     if (await page.locator("#history-recap").count()) throw new Error(name + " dismissed recap returned after reload");

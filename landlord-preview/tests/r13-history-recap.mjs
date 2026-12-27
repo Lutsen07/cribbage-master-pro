@@ -45,6 +45,7 @@ async function run(engine, name) {
   if (await page.locator("#history-recap").count()) throw new Error(name + " recap on first turn");
 
   await playTurn(page, 1, 2, true);
+  await page.waitForSelector("#history-recap");
   const afterP1 = await page.evaluate(() => ({
     current: window.__landlord.getState().currentIndex,
     recap: document.getElementById("history-recap")?.innerText || "",
@@ -61,6 +62,7 @@ async function run(engine, name) {
   if (!roll || !afterP1.recap.includes("Rolled 1 and 2 = 3")) throw new Error(name + " roll missing " + afterP1.recap);
 
   await playTurn(page, 2, 3, true);
+  await page.waitForSelector("#history-recap");
   const afterP2 = await page.evaluate(() => document.getElementById("history-recap")?.innerText || "");
   if (!/Player 1/.test(afterP2) || !/Player 2/.test(afterP2)) throw new Error(name + " player 3 recap " + afterP2);
   if (/Player 3/.test(afterP2)) throw new Error(name + " player 3 recap includes self " + afterP2);
@@ -79,6 +81,7 @@ async function run(engine, name) {
   if (await page.locator("#overlay [data-act=ackCard]").count()) await page.click("#overlay [data-act=ackCard]");
   await waitIdle(page);
   await playTurn(page, 1, 3, true);
+  await page.waitForSelector("#history-recap");
   const afterP3 = await page.evaluate(() => ({
     recap: document.getElementById("history-recap")?.innerText || "",
     history: window.__landlord.history(),

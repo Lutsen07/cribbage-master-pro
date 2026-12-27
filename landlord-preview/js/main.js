@@ -535,6 +535,7 @@ function fitBoard() {
   fitRentLabels();
   fitTokens();
   clampSpaceText();
+  for (const space of boardEl.querySelectorAll('.space[data-side="top"]:not([data-kind="street"])')) dropTopRowPrice(space);
   placeCityPlate();
   refreshOwnedNames();
 }
@@ -698,7 +699,10 @@ function fitTokens() {
       piece.style.zIndex = "8";
       piece.style.pointerEvents = "none";
     }
-    if (!pieces.length) continue;
+    if (!pieces.length) {
+      dropTopRowPrice(space);
+      continue;
+    }
     if (space.dataset.kind === "jail") {
       placeJailTokens(space, box);
       continue;
@@ -751,6 +755,7 @@ function placeStripTokens(space, box, pieces, side, size) {
   if (space.dataset.kind !== "street") {
     liftTopRowPrice(space, box, size, inset);
     parkTokensClearOfText(space, box, pieces, side, size);
+    dropTopRowPrice(space);
   }
 }
 
@@ -775,6 +780,19 @@ function rectsOverlap(a, b, pad = 1) {
   return a.left < b.right - pad && a.right > b.left + pad && a.top < b.bottom - pad && a.bottom > b.top + pad;
 }
 
+function dropTopRowPrice(space) {
+  if (space.dataset.side !== "top" || space.dataset.kind === "street") return;
+  const price = space.querySelector(".pr");
+  if (!price || !price.textContent.trim()) return;
+  price.style.marginTop = "";
+  const box = space.getBoundingClientRect();
+  const priceBox = price.getBoundingClientRect();
+  const token = space.querySelector(".piece");
+  const floor = token ? token.getBoundingClientRect().top - 4 : box.bottom - 4;
+  const gap = floor - priceBox.bottom;
+  if (gap > 1 || gap < 0) price.style.marginTop = `${gap < 0 ? Math.floor(gap) : Math.round(gap)}px`;
+}
+
 function liftTopRowPrice(space, box, size, inset) {
   if (space.dataset.side !== "top") return;
   const price = space.querySelector(".pr");
@@ -783,8 +801,9 @@ function liftTopRowPrice(space, box, size, inset) {
   if (!price || !price.textContent.trim()) return;
   price.style.fontSize = "12px";
   price.style.lineHeight = "1";
+  price.style.marginTop = "";
   const tokenTop = box.height - size - inset;
-  const tooClose = () => price.getBoundingClientRect().bottom > space.getBoundingClientRect().top + tokenTop - 2;
+  const tooClose = () => price.getBoundingClientRect().bottom > space.getBoundingClientRect().top + tokenTop - 4;
   if (!tooClose()) return;
   if (nm) {
     nm.style.whiteSpace = "nowrap";
@@ -1173,7 +1192,7 @@ function renderDice() {
   if (!mount) return;
   if (performance.now() < tumbleUntil && mount.querySelector("#dice-stage")) {
     const readout = document.getElementById("dice-readout");
-    if (readout) readout.textContent = state.dice ? rollCaption() : "Tap the dice to roll";
+    if (readout) readout.textContent = state.dice ? rollCaption() : diceIdlePrompt();
     return;
   }
   mount.innerHTML = diceHtml();
@@ -1191,6 +1210,19 @@ const PIP_MAP = {
 
 function dieFace(value) {
   return die3d(value);
+}
+
+function canTapDice() {
+  return !!state && (state.phase === "roll" || state.phase === "jail" || state.phase === "utilityRoll");
+}
+
+function diceIdlePrompt() {
+  if (canTapDice()) return "Tap the dice to roll";
+  if (state?.phase === "trade") return "Finish the trade first";
+  if (state?.phase === "auction") return "Auction in progress";
+  if (state?.phase === "buy") return "Buy or auction this space";
+  if (state?.phase === "card") return "Finish the card first";
+  return "Dice wait for the next roll";
 }
 
 function rollCaption() {
@@ -1212,7 +1244,7 @@ function diceHtml() {
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
-    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Tap the dice to roll"}</p>
+    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : diceIdlePrompt()}</p>
   </div>`;
 }
 
@@ -1531,7 +1563,8 @@ function showRecap() {
   if (!layer || !state || historyOpen) return;
   const groups = recapGroups(state);
   const turn = state.historyMeta?.turn || 1;
-  if (!groups.length || recapTurnShown === turn) {
+  const seen = Math.max(recapTurnShown, state.historyMeta?.recapSeenTurn || 0);
+  if (!groups.length || seen === turn) {
     if (!historyOpen && layer.dataset.mode === "recap") closeHistoryLayer();
     return;
   }
@@ -1557,9 +1590,12 @@ function showRecap() {
     </div>`;
   const dismiss = () => {
     recapTurnShown = turn;
+    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
+    save();
     closeHistoryLayer();
     render();
   };
+  layer.querySelector("#history-continue")?.focus();
   const card = layer.querySelector("#history-recap");
   const list = layer.querySelector(".history-recap-list");
   let scrollGesture = false;
@@ -2198,6 +2234,11 @@ document.getElementById("settings")?.addEventListener("click", showSettings);
 document.getElementById("history-btn")?.addEventListener("click", () => {
   if (!state) return;
   showHistoryLog();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !historyOpen) return;
+  closeHistoryLayer();
+  render();
 });
 document.getElementById("short-layer")?.addEventListener("click", hideShort);
 document.addEventListener("pointerdown", () => unlockAudio(), { once: true });

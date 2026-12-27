@@ -213,7 +213,9 @@ function renderSetup() {
   setupEl.innerHTML = `
     <div class="setup-scroll title-screen">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <p class="logo-kicker">Pass the iPad. Play together.</p>
       <h1 class="logo-shine">Landlord</h1>
+      <p class="logo-sub">Choose a piece, then start the game.</p>
       <div class="cast-line">
         <span class="cast-mini">${castSvg("willa", "grin")}<b>Willa</b></span>
         <span class="cast-mini">${castSvg("ned", "smile")}<b>Ned</b></span>
@@ -230,11 +232,12 @@ function renderSetup() {
           <span class="token-hero" aria-hidden="true">${tokenSvg(p.token)}</span>
           <div class="player-card-body">
             <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}" aria-label="Name">
-            <div class="token-picks">
+            <div class="token-name">${escapeAttr(TOKENS.find((t) => t.id === p.token)?.name || p.token)}</div>
+            <div class="token-picks" role="group" aria-label="Choose a token for ${escapeAttr(p.name)}">
               ${TOKENS.map((t) => {
                 const mine = p.token === t.id;
                 const used = taken.has(t.id) && !mine;
-                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}" aria-label="${t.name}" aria-pressed="${mine ? "true" : "false"}">${tokenSvg(t.id)}</button>`;
               }).join("")}
             </div>
           </div>
@@ -246,7 +249,7 @@ function renderSetup() {
         <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
       </div>
       <div class="setup-bar">
-        <button type="button" class="primary start-glow" id="start">Start game</button>
+        <button type="button" class="primary start-glow" id="start">Play</button>
         ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
       </div>
     </div>
@@ -314,7 +317,7 @@ function beginMove(before, after) {
     pendingFrom = null;
     pendingMoverId = null;
     moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
-    const hopMs = prefs.fewer ? 70 : 440;
+    const hopMs = prefs.fewer ? 70 : (steps.length > 6 ? 180 : 320);
     const tick = () => {
       if (!moveAnim) return;
       const from = moveAnim.shown;
@@ -1245,6 +1248,8 @@ function diceHtml() {
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : diceIdlePrompt()}</p>
+    <p class="doubles-call" id="doubles-call" ${state.dice && state.dice[0] === state.dice[1] ? "" : "hidden"}>Doubles!</p>
+    <p class="skip-hint" id="skip-hint" hidden>Tap the board to skip</p>
   </div>`;
 }
 
@@ -1264,7 +1269,7 @@ function maybeAnimateDice() {
   if (reduce) return;
   stage.classList.add("tumbling");
   stage.querySelectorAll(".die").forEach((die) => die.classList.add("rolling"));
-  tumbleUntil = performance.now() + 900;
+  tumbleUntil = performance.now() + 1000;
   document.body.classList.add("motion-busy");
   playSound("roll");
   const tumbleEnd = {
@@ -1288,15 +1293,21 @@ function maybeAnimateDice() {
       { transform: `rotateX(${spinX * 0.55}deg) rotateY(${-spinY * 0.62}deg)`, offset: 0.5 },
       { transform: `rotateX(${spinX * 0.82}deg) rotateY(${spinY * 0.86}deg)`, offset: 0.76 },
       { transform: tumbleEnd[value] || tumbleEnd[1] },
-    ], { duration: 820, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
+    ], { duration: 980, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
   });
   stage.querySelector(".dice-pair")?.animate([
-    { transform: "translateY(0) scale(1, 1)" },
-    { transform: "translateY(-16px) scale(1.04, 0.96)", offset: 0.22 },
-    { transform: "translateY(-4px) scale(0.96, 1.06)", offset: 0.48 },
-    { transform: "translateY(-12px) scale(1.03, 0.97)", offset: 0.72 },
-    { transform: "translateY(0) scale(1, 1)" },
-  ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+    { transform: "translateY(-28px) scale(1.08, 0.9) rotate(-8deg)", offset: 0.18 },
+    { transform: "translateY(6px) scale(0.92, 1.1) rotate(6deg)", offset: 0.4 },
+    { transform: "translateY(-16px) scale(1.05, 0.95) rotate(-3deg)", offset: 0.62 },
+    { transform: "translateY(3px) scale(0.98, 1.03) rotate(2deg)", offset: 0.82 },
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+  ], { duration: 980, easing: "cubic-bezier(.18,.8,.2,1)", fill: "forwards" });
+  stage.querySelector(".dice-total")?.animate([
+    { transform: "scale(0.4)", opacity: 0 },
+    { transform: "scale(1.18)", opacity: 1, offset: 0.7 },
+    { transform: "scale(1)", opacity: 1 },
+  ], { duration: 420, delay: 620, easing: "cubic-bezier(.2,.9,.2,1)", fill: "both" });
   window.setTimeout(() => {
     stage.querySelector(".dice-pair")?.getAnimations().forEach((anim) => anim.cancel());
     stage.querySelectorAll(".die").forEach((die) => {
@@ -1304,12 +1315,12 @@ function maybeAnimateDice() {
       die.classList.remove("rolling");
     });
     stage.classList.remove("tumbling");
-  }, 840);
+  }, 1000);
   window.setTimeout(() => {
     tumbleUntil = 0;
     if (!moveAnim) document.body.classList.remove("motion-busy");
     if (state && !moveAnim && !pendingMove) render();
-  }, 900);
+  }, 1000);
 }
 
 function focusPlayer() {
@@ -1719,6 +1730,8 @@ function render() {
   }
   fitBoard();
   placeLandingLabel();
+  const skipHint = document.getElementById("skip-hint");
+  if (skipHint) skipHint.hidden = !(moveAnim || pendingMove || tumbleTimer);
   syncHistoryUi(motionBusy || fxBusy);
 }
 

@@ -299,7 +299,36 @@
   text-align: center;
   color: #f7f1e6;
 }
-.dice-readout { color: #f4efe4; font-size: 16px; margin: 4px 0 0; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
+.dice-readout {
+  color: #1c1915;
+  background: #f7f1e6;
+  font-size: 16px;
+  font-weight: 800;
+  margin: 4px 0 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-shadow: none;
+}
+.doubles-call {
+  margin: 4px 0 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #9b2226;
+  color: #fff8ef;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.doubles-call[hidden], .skip-hint[hidden] { display: none; }
+.skip-hint {
+  margin: 4px 0 0;
+  color: #f7f1e6;
+  background: rgba(12, 28, 22, 0.72);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
 .die {
   width: 112px;
   height: 112px;
@@ -994,7 +1023,9 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   background: color-mix(in srgb, var(--pc, #fff) 28%, #fff);
 }
 .title-screen .token-picks svg { width: 24px; height: 24px; }
-.title-screen .token-picks button.on { outline: 2px solid #e9c46a; }
+.title-screen .token-picks button.on { outline: 3px solid #e9c46a; background: #fff; box-shadow: 0 0 0 3px rgba(233,196,106,0.45); }
+.token-name { font-size: 13px; font-weight: 800; color: #f7f1e6; }
+.logo-sub { margin: 0; color: #f4efe4; font-size: 16px; }
 .setup-bar { width: 100%; display: flex; justify-content: center; gap: 10px; padding: 4px 0 0; background: transparent; flex: 0 0 auto; }
 .setup-bar .primary, .start-glow {
   min-height: 56px;

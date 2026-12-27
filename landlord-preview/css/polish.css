@@ -1483,7 +1483,36 @@ body.jail-cam::after {
   box-shadow: 0 8px 0 rgba(0,0,0,0.18);
   animation: spin-token 1.1s cubic-bezier(.2,.8,.2,1);
 }
-.winner-token svg { width: 78%; height: 78%; animation: spin-idle 2.4s linear 1.1s infinite; }
+.winner-token svg { width: 78%; height: 78%; }
+body.celebrating .winner-token svg { animation: spin-idle 2.4s linear 1.1s infinite; }
+body.celebrate-paused .winner-token svg,
+body.celebrate-paused .winner-disc,
+body.celebrate-paused .fx-confetti,
+body.celebrate-paused .piece-bob.live,
+body.sheet-open .piece-bob.live { animation: none !important; }
+.setup-choice {
+  min-width: 72px;
+  min-height: 64px;
+  display: grid;
+  place-items: center;
+  gap: 0;
+  border-radius: 16px;
+  background: #fffaf2;
+  color: #1c1915;
+}
+.setup-choice b { font-size: 26px; line-height: 1; }
+.setup-choice span { font-size: 12px; font-weight: 700; }
+.setup-choice.on { outline: 3px solid #e9c46a; background: #fff; }
+.pot-card { width: min(280px, 100%); margin: 0 auto; }
+.player-card { background: linear-gradient(180deg, #fffaf2, #f3e6cf); color: #1c1915; }
+.resume-card { width: min(460px, 100%); }
+.resume-kicker { margin: 0; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.resume-who { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.resume-who .tok { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; }
+.resume-who h2 { margin: 0; }
+.resume-cash { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.resume-cash li { display: flex; justify-content: space-between; background: #fffaf2; border-radius: 10px; padding: 6px 10px; font-weight: 800; }
+body.press-feel button:active, body.press-feel .actions button { transform: translateY(1px) scale(0.98); }
 @keyframes trophy-pop { from { transform: scale(0.4) rotate(-12deg); } to { transform: none; } }
 @keyframes spin-token { from { transform: rotate(-16deg) scale(0.45); } to { transform: rotate(0deg) scale(1); } }
 @keyframes spin-idle { to { transform: rotate(360deg); } }

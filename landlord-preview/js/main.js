@@ -28,8 +28,8 @@ import { noticesFromLog } from "./notices.js?v=polish9y";
 import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns, endGameStats } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
 import { pieceHtml } from "./pieces.js?v=polish9y";
-import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
-import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9y";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound, tapFeel } from "./audio.js?v=polish9y";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti, stopCelebration, pauseCelebration } from "./fx.js?v=polish9y";
 import { castSvg } from "./cast.js?v=polish9y";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
@@ -100,6 +100,7 @@ window.__landlordCashTick = (playerId, value, done) => {
   else cashHold[playerId] = value;
 };
 let prefs = loadPrefs();
+let resumePrompt = false;
 document.body.classList.toggle("fewer-motion", !!prefs.fewer);
 
 function applyTableMood() {
@@ -236,7 +237,7 @@ function renderSetup() {
       </div>
       ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
       <div class="setup-row count-row" id="count-row">
-        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n}</button>`).join("")}
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" class="setup-choice ${setup.count === n ? "on" : ""}" data-count="${n}"><b>${n}</b><span>players</span></button>`).join("")}
       </div>
       <div class="player-grid">
       ${setup.players.slice(0, setup.count).map((p, i) => `
@@ -257,10 +258,10 @@ function renderSetup() {
         </div>
       `).join("")}
       </div>
-      <div class="toggle">
-        <span>Free Parking pot</span>
-        <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
-      </div>
+      <button type="button" class="setup-choice pot-card ${setup.freeParkingPot ? "on" : ""}" id="pot-toggle">
+        <b>Free Parking</b>
+        <span>${setup.freeParkingPot ? "Pot on" : "Pot off"}</span>
+      </button>
       <div class="setup-bar">
         <button type="button" class="primary start-glow" id="start">Play</button>
         ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
@@ -1780,7 +1781,10 @@ function render() {
     delete overlayEl.dataset.auction;
     delete overlayEl.dataset.trade;
   }
-  if (state.phase === "gameover") {
+  const sheetOpen = !overlayEl.hidden && !overlayEl.classList.contains("victory-layer");
+  document.body.classList.toggle("sheet-open", sheetOpen);
+  pauseCelebration(sheetOpen);
+  if (state.phase === "gameover" && !overlayEl.querySelector("[data-new-game]")) {
     document.body.classList.add("game-over");
     hideShort(true);
     if (!document.querySelector(".winner-token")) clearFx();
@@ -1810,6 +1814,33 @@ function render() {
   const skipHint = document.getElementById("skip-hint");
   if (skipHint) skipHint.hidden = !(moveAnim || pendingMove || tumbleTimer);
   syncHistoryUi(motionBusy || fxBusy);
+  if (resumePrompt) showResumeCard();
+}
+
+function showResumeCard() {
+  if (!state) return;
+  const who = state.players[state.currentIndex];
+  overlayEl.hidden = false;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky resume-card" data-resume-card="1">
+      <div class="sheet-body">
+        <p class="resume-kicker">Saved game</p>
+        <div class="resume-who">
+          <span class="tok" style="background:${who.color}">${tokenSvg(who.token)}</span>
+          <div>
+            <h2>${escapeAttr(who.name)} is up</h2>
+            <p>Turn ${state.historyMeta?.turn || 1}</p>
+          </div>
+        </div>
+        <ul class="resume-cash">
+          ${state.players.map((p) => `<li><span>${escapeAttr(p.name)}</span><b>${p.bankrupt ? "Out" : money(p.cash)}</b></li>`).join("")}
+        </ul>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" id="resume-continue">Continue</button>
+        <button type="button" id="resume-new">New game</button>
+      </div>
+    </div>`;
 }
 
 function deedCardHtml(index) {
@@ -2299,6 +2330,17 @@ playersEl.addEventListener("click", (e) => {
 
 actionsEl.addEventListener("click", onAction);
 overlayEl.addEventListener("click", (e) => {
+  if (e.target.closest("#resume-continue")) {
+    resumePrompt = false;
+    overlayEl.hidden = true;
+    overlayEl.innerHTML = "";
+    render();
+    return;
+  }
+  if (e.target.closest("#resume-new")) {
+    askNewGame();
+    return;
+  }
   if (e.target === overlayEl || e.target.closest("[data-close]")) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
@@ -2414,6 +2456,8 @@ let rematchPending = false;
 
 function askNewGame(rematch = false) {
   rematchPending = !!rematch && !!state;
+  pauseCelebration(true);
+  if (rematchPending) stopCelebration();
   overlayEl.hidden = false;
   overlayEl.classList.remove("victory-layer");
   overlayEl.innerHTML = `
@@ -2441,8 +2485,10 @@ function askNewGame(rematch = false) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     overlayEl.classList.remove("victory-layer");
-    document.body.classList.remove("game-over", "celebrate");
+    document.body.classList.remove("game-over", "celebrate", "celebrating");
     delete document.body.dataset.confetti;
+    stopCelebration();
+    resumePrompt = false;
     if (roster) {
       setup.count = roster.length;
       roster.forEach((p, i) => {
@@ -2483,13 +2529,17 @@ document.addEventListener("keydown", (e) => {
   render();
 });
 document.getElementById("short-layer")?.addEventListener("click", hideShort);
-document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
+document.addEventListener("pointerdown", (e) => {
+  unlockAudio();
+  if (e.target.closest("button")) tapFeel(e.target.closest("[data-act=roll], #dice-roll") ? "roll" : "tap");
+}, { once: false });
 
 function showSettings() {
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet" data-settings="1">
     <h2>Settings</h2>
     <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
+    <div class="toggle"><span>Music</span><button type="button" id="music-toggle">${prefs.music ? "On" : "Off"}</button></div>
     <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
     <div class="toggle"><span>Night lighting</span><button type="button" id="night-toggle">${prefs.night !== false ? "On" : "Off"}</button></div>
     <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
@@ -2502,6 +2552,10 @@ overlayEl.addEventListener("click", (e) => {
   if (e.target.id === "mute-toggle") {
     prefs = savePrefs({ ...prefs, mute: !prefs.mute });
     e.target.textContent = prefs.mute ? "Muted" : "On";
+    unlockAudio();
+  } else if (e.target.id === "music-toggle") {
+    prefs = savePrefs({ ...prefs, music: !prefs.music });
+    e.target.textContent = prefs.music ? "On" : "Off";
     unlockAudio();
   } else if (e.target.id === "fewer-toggle") {
     prefs = savePrefs({ ...prefs, fewer: !prefs.fewer });
@@ -2575,6 +2629,7 @@ const savedRaw = localStorage.getItem(SAVE_KEY);
 const saved = load();
 if (saved && saved.phase !== "gameover") {
   state = saved;
+  resumePrompt = true;
 }
 try {
   render();

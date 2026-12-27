@@ -23,21 +23,21 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 17 | Win | Game-over celebration with winner art, stats, and a rematch button | The last moment should feel like a finish | done | #20 |
 | 18 | Bust | Bankruptcy scene with the original cast, then the board settles | Going out should be dramatic and then calm | done | #20 |
 | 19 | Board | Richer board art, warmer lighting, and a deeper table edge | The board should look like a crafted object | done | #22 |
-| 20 | Sound | Ambient table sound and light music, with mute | A quiet room still feels like game night | todo | |
-| 21 | Feel | Haptic-style button press, dice thud, and cash tick | Touches should answer back | todo | |
+| 20 | Sound | Ambient table sound and light music, with mute | A quiet room still feels like game night | done | #23 |
+| 21 | Feel | Haptic-style button press, dice thud, and cash tick | Touches should answer back | done | #23 |
 | 22 | Jail | Jail arrival and release scenes with the bars and the cast | Jail is a story beat, not just a label | done | #20 |
 | 23 | Rent | Rent moment: payer cash drops, owner cash rises, amount stays on screen | Money moving is the drama | done | #18 |
 | 24 | GO | Passing GO sends a $200 burst along the corner | The salary should be seen, not only logged | done | #18 |
-| 25 | Hotels | Hotel placement gets its own short scene | A hotel is rarer than a house | todo | |
+| 25 | Hotels | Hotel placement gets its own short scene | A hotel is rarer than a house | done | #23 |
 | 26 | Board | Owned streets glow in the owner's color without covering the name | A glance should show who owns the block | done | #22 |
-| 27 | Setup | Player count and Free Parking choice as large illustrated cards | Setup should be obvious on a shared iPad | todo | |
+| 27 | Setup | Player count and Free Parking choice as large illustrated cards | Setup should be obvious on a shared iPad | done | #23 |
 | 28 | Dice | Doubles callout with a second-roll prompt | Doubles are easy to miss in the banner | done | #17 |
 | 29 | Cards | Keep-card moment for Get Out of Jail Free | The card should land in the player's tray | done | #20 |
 | 30 | Auction | Bid chips that stack as the price climbs | The rising price should be visible | done | #19 |
 | 31 | Win | End-game stats: turns, rent collected, biggest deal | Families like to argue about the game afterward | done | #20 |
 | 32 | Camera | Gentle pan that follows the moving token | The hop is easy to lose on a large board | done | #22 |
-| 33 | Sound | Distinct sounds for buy, rent, jail, card, and win | Each event should be recognizable with eyes off the board | todo | |
-| 34 | Start | Resume card showing whose turn it is and the turn number | Coming back to a saved game should feel immediate | todo | |
+| 33 | Sound | Distinct sounds for buy, rent, jail, card, and win | Each event should be recognizable with eyes off the board | done | #23 |
+| 34 | Start | Resume card showing whose turn it is and the turn number | Coming back to a saved game should feel immediate | done | #23 |
 | 35 | Board | Night-table lighting that keeps every label readable | Richer art must not hide prices or names | done | #22 |
 | 36 | Trade | Confirm step with both players' tokens and a final handshake | A trade should not complete on a stray tap | done | #19 |
 | 37 | Turn | Pass-the-iPad screen with the next player's token and color | The handoff is the pass-and-play ritual | done | #19 |

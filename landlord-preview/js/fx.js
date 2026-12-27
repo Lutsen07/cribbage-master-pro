@@ -403,8 +403,32 @@ function flipCard(chest) {
   });
 }
 
+let celebrationTimer = 0;
+
+export function stopCelebration() {
+  window.clearTimeout(celebrationTimer);
+  celebrationTimer = 0;
+  const hostWin = document.getElementById("victory-fx");
+  if (hostWin) {
+    hostWin.innerHTML = "";
+    hostWin.hidden = true;
+  }
+  document.body.classList.remove("celebrating");
+  document.body.classList.remove("celebrate-paused");
+}
+
+export function pauseCelebration(paused) {
+  document.body.classList.toggle("celebrate-paused", !!paused);
+  const hostWin = document.getElementById("victory-fx");
+  if (hostWin && paused) hostWin.hidden = true;
+  else if (hostWin && !paused && hostWin.querySelector(".fx-confetti")) hostWin.hidden = false;
+}
+
 export function spawnConfetti() {
   if (document.body.classList.contains("fewer-motion") || prefersFewer()) return;
+  document.body.classList.add("celebrating");
+  window.clearTimeout(celebrationTimer);
+  celebrationTimer = window.setTimeout(() => stopCelebration(), 2800);
   let hostWin = document.getElementById("victory-fx");
   if (!hostWin) {
     hostWin = document.createElement("div");

@@ -284,5 +284,6 @@ export function shortFor(kind) {
   if (kind === "auction") return { who: "ned", title: "Ned", line: "Going once.", mood: "smile" };
   if (kind === "trade") return { who: "willa", title: "Willa", line: "A fair swap.", mood: "smile" };
   if (kind === "bust") return { who: "juniper", title: "Juniper", line: "That player is out.", mood: "stern" };
+  if (kind === "leave") return { who: "juniper", title: "Juniper", line: "The gate is open. Go on.", mood: "smile" };
   return null;
 }

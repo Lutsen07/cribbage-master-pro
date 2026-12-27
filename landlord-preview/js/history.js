@@ -33,6 +33,7 @@ function ensureHistory(state) {
   if (!state.historyMeta.cursor || typeof state.historyMeta.cursor !== "object") state.historyMeta.cursor = {};
   if (!Number.isFinite(state.historyMeta.turn) || state.historyMeta.turn < 1) state.historyMeta.turn = 1;
   if (!Number.isFinite(state.historyMeta.seq)) state.historyMeta.seq = state.history.length;
+  if (!Number.isFinite(state.historyMeta.recapSeenTurn)) state.historyMeta.recapSeenTurn = 0;
   return state;
 }
 

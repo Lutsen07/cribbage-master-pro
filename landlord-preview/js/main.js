@@ -1638,6 +1638,10 @@ function syncHistoryUi(motionBusy) {
     closeHistoryLayer();
     return;
   }
+  if (resumePrompt) {
+    closeHistoryLayer();
+    return;
+  }
   if (historyOpen) return;
   if (motionBusy) {
     if (layer.dataset.mode === "recap") {
@@ -2370,6 +2374,14 @@ actionsEl.addEventListener("click", onAction);
 overlayEl.addEventListener("click", (e) => {
   if (e.target.closest("#resume-continue")) {
     resumePrompt = false;
+    const turn = state?.historyMeta?.turn || 1;
+    handoffSeenTurn = turn;
+    recapTurnShown = turn;
+    if (state?.historyMeta) {
+      state.historyMeta.handoffSeenTurn = turn;
+      state.historyMeta.recapSeenTurn = turn;
+    }
+    save();
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     render();

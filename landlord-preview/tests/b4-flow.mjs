@@ -20,6 +20,7 @@ async function run(engine, name) {
     api.dispatch({ type: "roll" });
   });
   await page.waitForFunction(() => !window.__landlord.isMoving());
+  await page.waitForFunction(() => !document.querySelector(".board.land-zoom, .fx-stamp, .fx-deed"));
   await page.click("#overlay [data-act=declineBuy]");
   await page.waitForFunction(() => !window.__landlord.isMoving());
   await page.waitForSelector("[data-auction-deed]");

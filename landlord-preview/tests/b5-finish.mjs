@@ -88,6 +88,7 @@ async function run(engine, name) {
   if (!win.stats.includes(String(win.turns))) throw new Error(name + " turn stat mismatch " + JSON.stringify(win));
   if (win.scroll) throw new Error(name + " page scrolled on winner screen");
 
+  await page.waitForFunction(() => document.getElementById("history-layer")?.hidden !== false);
   await page.click("#winner-rematch");
   const confirm = await page.evaluate(() => document.querySelector("[data-new-game]")?.innerText || "");
   if (!/Start a new game\?/.test(confirm) || !/The current game will be lost/.test(confirm)) {

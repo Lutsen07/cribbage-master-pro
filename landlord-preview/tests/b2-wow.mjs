@@ -82,6 +82,7 @@ async function run(engine, name) {
   if (await page.locator("#overlay [data-act=buy]").count()) await page.click("#overlay [data-act=buy]");
   await page.waitForFunction(() => !window.__landlord.isMoving());
   if (await page.locator("[data-act=endTurn]").count()) await page.click("[data-act=endTurn]");
+  await page.waitForSelector("#pass-screen, #history-continue, [data-act=roll]");
   if (await page.locator("#history-continue").count()) await page.click("#history-continue");
   await page.waitForSelector("[data-act=roll]");
 

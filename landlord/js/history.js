@@ -34,6 +34,7 @@ function ensureHistory(state) {
   if (!Number.isFinite(state.historyMeta.turn) || state.historyMeta.turn < 1) state.historyMeta.turn = 1;
   if (!Number.isFinite(state.historyMeta.seq)) state.historyMeta.seq = state.history.length;
   if (!Number.isFinite(state.historyMeta.recapSeenTurn)) state.historyMeta.recapSeenTurn = 0;
+  if (!Number.isFinite(state.historyMeta.handoffSeenTurn)) state.historyMeta.handoffSeenTurn = 0;
   return state;
 }
 
@@ -239,6 +240,26 @@ export function recordHistory(before, after, lines) {
       amount: event.amount ?? null,
     });
   }
+}
+
+export function endGameStats(state) {
+  ensureHistory(state);
+  const turns = state?.historyMeta?.turn || 1;
+  let rent = 0;
+  let biggest = { amount: 0, text: "None yet" };
+  for (const event of state?.history || []) {
+    if (event.kind === "rent" && event.amount) rent += event.amount;
+    const auctionWin = event.kind === "auction" && /^Won /.test(event.text || "");
+    if ((event.kind === "buy" || auctionWin) && event.amount > biggest.amount) {
+      biggest = { amount: event.amount, text: event.text };
+    }
+    if (event.kind === "trade") {
+      const amounts = [...String(event.text || "").matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
+      const deal = amounts.reduce((sum, n) => sum + n, 0);
+      if (deal > biggest.amount) biggest = { amount: deal, text: event.text };
+    }
+  }
+  return { turns, rent, biggest };
 }
 
 export function recapGroups(state) {

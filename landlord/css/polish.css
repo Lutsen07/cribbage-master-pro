@@ -126,7 +126,7 @@
 .history-layer {
   position: fixed;
   inset: 0;
-  z-index: 8;
+  z-index: 48;
   display: grid;
   place-items: center;
   padding: 12px;
@@ -193,7 +193,58 @@
 .history-turn ul { margin: 0; padding-left: 22px; }
 .history-turn li { font-size: 16px; line-height: 1.35; }
 .history-close { min-height: 48px; font-size: 18px; }
-.history-layer.still .history-recap { animation: none; }
+.history-layer.still .history-recap, .history-layer.still .pass-screen { animation: none; }
+.pass-screen {
+  width: min(640px, 100%);
+  max-height: calc(100dvh - 24px);
+  border: 0;
+  border-radius: 22px;
+  padding: 14px 14px 12px;
+  background: #f7f1e6;
+  color: #1c1915;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: inset 0 -8px 0 var(--pc, #1b4332);
+  animation: pass-in 0.28s cubic-bezier(.2,.9,.2,1);
+}
+.pass-screen.with-recap { width: min(680px, 100%); }
+.pass-head { display: flex; align-items: center; gap: 12px; }
+.pass-token { width: 72px; height: 72px; border-radius: 20px; display: grid; place-items: center; flex: 0 0 auto; }
+.pass-token svg { width: 54px; height: 54px; }
+.pass-screen strong { font-size: 24px; }
+.pass-screen .history-recap { width: 100%; max-height: calc(100dvh - 140px); box-shadow: none; padding: 8px 4px 0; }
+.auction-popup { width: min(620px, 100%); }
+.auction-stage { text-align: center; animation: auction-stage-in 0.35s cubic-bezier(.2,.9,.2,1); }
+.auction-kicker { margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.auction-leader, .auction-passed { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
+.auction-foot { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+.bid-chips { display: flex; justify-content: center; align-items: flex-end; min-height: 42px; margin-top: 8px; }
+.bid-chip {
+  width: 28px; height: 28px; margin-left: -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe7a3, #c9a227 62%, #8a6a12);
+  box-shadow: 0 2px 0 #5c470c;
+  transform: translateY(calc(var(--i) * -3px));
+  animation: chip-drop 0.28s cubic-bezier(.2,.9,.2,1) both;
+  animation-delay: calc(var(--i) * 40ms);
+}
+.trade-table, .trade-confirm { width: min(760px, 100%); }
+.trade-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.trade-side { border-top: 6px solid var(--pc, #1b4332); background: #fffaf2; border-radius: 14px; padding: 8px; text-align: center; }
+.trade-side h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; }
+.trade-side .tok { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; }
+.trade-side input { width: 100%; min-height: 44px; }
+.trade-handshake { margin: 0 0 8px; text-align: center; font-weight: 800; }
+.trade-confirm .pass-token { margin: 0 auto 6px; }
+.end-turn-big { min-height: 56px; font-size: 22px; }
+.auction-wait { margin: 0; font-weight: 700; }
+@keyframes pass-in { from { transform: translateY(16px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes auction-stage-in { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes chip-drop { from { transform: translateY(-16px); opacity: 0; } to { transform: translateY(calc(var(--i) * -3px)); opacity: 1; } }
+body.fewer-motion .pass-screen,
+body.fewer-motion .auction-stage,
+body.fewer-motion .bid-chip { animation: none; }
 .center-tools {
   position: absolute;
   top: 4px;
@@ -299,7 +350,36 @@
   text-align: center;
   color: #f7f1e6;
 }
-.dice-readout { color: #f4efe4; font-size: 16px; margin: 4px 0 0; text-shadow: 0 1px 0 rgba(0,0,0,0.35); }
+.dice-readout {
+  color: #1c1915;
+  background: #f7f1e6;
+  font-size: 16px;
+  font-weight: 800;
+  margin: 4px 0 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-shadow: none;
+}
+.doubles-call {
+  margin: 4px 0 0;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #9b2226;
+  color: #fff8ef;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.doubles-call[hidden], .skip-hint[hidden] { display: none; }
+.skip-hint {
+  margin: 4px 0 0;
+  color: #f7f1e6;
+  background: rgba(12, 28, 22, 0.72);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
 .die {
   width: 112px;
   height: 112px;
@@ -543,7 +623,31 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   box-shadow: 0 10px 24px rgba(0,0,0,0.35);
 }
 .fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 16; }
-.overlay { z-index: 30; }
+.board.land-zoom { transition: transform 0.42s cubic-bezier(.2,.8,.2,1); transform: scale(1.08); }
+body.fewer-motion .board.land-zoom { transition: none; transform: none; }
+.fx-stamp {
+  position: fixed;
+  z-index: 22;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pc, #1b4332);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+}
+.fx-rent-amount {
+  position: fixed;
+  z-index: 22;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #1c1915;
+  color: #f7f1e6;
+  font-weight: 800;
+  font-size: 18px;
+}
+.overlay { z-index: 46; }
 .deed-popup { width: min(340px, 100%); padding: 12px; }
 .deed-popup .sheet-body { overflow: hidden; }
 .deed-card {
@@ -994,7 +1098,9 @@ body.motion-busy .piece-bob.live { animation: none; will-change: auto; }
   background: color-mix(in srgb, var(--pc, #fff) 28%, #fff);
 }
 .title-screen .token-picks svg { width: 24px; height: 24px; }
-.title-screen .token-picks button.on { outline: 2px solid #e9c46a; }
+.title-screen .token-picks button.on { outline: 3px solid #e9c46a; background: #fff; box-shadow: 0 0 0 3px rgba(233,196,106,0.45); }
+.token-name { font-size: 13px; font-weight: 800; color: #f7f1e6; }
+.logo-sub { margin: 0; color: #f4efe4; font-size: 16px; }
 .setup-bar { width: 100%; display: flex; justify-content: center; gap: 10px; padding: 4px 0 0; background: transparent; flex: 0 0 auto; }
 .setup-bar .primary, .start-glow {
   min-height: 56px;
@@ -1284,8 +1390,22 @@ body.jail-cam::after {
 }
 .overlay.victory-layer { z-index: 40; background: rgba(8, 16, 12, 0.62); }
 .winner.sheet-sticky .sheet-body { overflow: auto; }
-.winner .trophy { font-size: 56px; line-height: 1; animation: trophy-pop 0.6s cubic-bezier(.2,1.3,.3,1); }
-.winner-token { width: 168px; height: 168px; margin: 4px auto; perspective: 700px; overflow: hidden; }
+.winner .trophy { font-size: 36px; line-height: 1; animation: trophy-pop 0.6s cubic-bezier(.2,1.3,.3,1); }
+.winner-art { width: 72px; height: 72px; margin: 0 auto; }
+.winner-art svg { width: 72px; height: 72px; }
+.winner-token { width: 112px; height: 112px; margin: 4px auto; perspective: 700px; overflow: hidden; }
+.end-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px auto 0; width: min(420px, 100%); }
+.end-stats div { background: #fffaf2; border: 2px solid #1c1915; border-radius: 12px; padding: 6px 4px; }
+.end-stats b { display: block; font-size: 22px; }
+.end-stats span { display: block; font-size: 13px; font-weight: 700; }
+.biggest-deal { margin: 6px 0 0; font-size: 14px; font-weight: 700; }
+.bust-cast { display: block; width: 64px; height: 64px; margin: 0 auto 4px; }
+.bust-cast svg { width: 64px; height: 64px; }
+.fx-keep {
+  position: fixed; z-index: 28; pointer-events: none;
+  padding: 8px 10px; border-radius: 10px; border: 2px solid #1c1915;
+  background: #fffaf2; color: #1c1915; font-weight: 800; font-size: 14px;
+}
 .standings {
   list-style: none; margin: 10px auto 0; padding: 0; width: min(360px, 100%);
   display: grid; gap: 6px; text-align: left;
@@ -1331,6 +1451,7 @@ body.jail-cam::after {
 .fx-out span { font-size: 15px; color: #e9c46a; }
 body.game-over .short-layer, body.game-over .land-label, body.game-over .toast, body.game-over .fx-layer, body.game-over .fx-out, body.game-over .showcase-caption { display: none !important; }
 body.fewer-motion .fx-layer, body.fewer-motion .short-layer, body.fewer-motion .victory-fx { display: none !important; }
+body.fewer-motion .winner .trophy, body.fewer-motion .winner-disc, body.fewer-motion .winner-token svg { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .piece-bob, .dice-stage.tumbling .cube, .fx-cardflip, .fx-flip-inner { animation: none; }
 }

@@ -24,7 +24,7 @@ import { tokenSvg } from "./tokens.js?v=polish9y";
 import { landingMessage } from "./landing.js?v=polish9y";
 import { boardTileLabel } from "./board-label.js?v=polish9y";
 import { noticesFromLog } from "./notices.js?v=polish9y";
-import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns } from "./history.js?v=polish9y";
+import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns, endGameStats } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
 import { pieceHtml } from "./pieces.js?v=polish9y";
 import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
@@ -55,6 +55,7 @@ let moveAnim = null;
 let cardHold = false;
 let tumbleUntil = 0;
 let tumbleTimer = 0;
+let zoomTimer = 0;
 let pendingMove = null;
 let pendingFrom = null;
 let pendingMoverId = null;
@@ -66,6 +67,7 @@ let cashHold = {};
 let cashHoldTimer = 0;
 let recapTurnShown = 0;
 let historyOpen = false;
+let handoffSeenTurn = 0;
 let pendingFx = null;
 let streetForm = "full";
 let railForm = "full";
@@ -213,7 +215,9 @@ function renderSetup() {
   setupEl.innerHTML = `
     <div class="setup-scroll title-screen">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
+      <p class="logo-kicker">Pass the iPad. Play together.</p>
       <h1 class="logo-shine">Landlord</h1>
+      <p class="logo-sub">Choose a piece, then start the game.</p>
       <div class="cast-line">
         <span class="cast-mini">${castSvg("willa", "grin")}<b>Willa</b></span>
         <span class="cast-mini">${castSvg("ned", "smile")}<b>Ned</b></span>
@@ -230,11 +234,12 @@ function renderSetup() {
           <span class="token-hero" aria-hidden="true">${tokenSvg(p.token)}</span>
           <div class="player-card-body">
             <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}" aria-label="Name">
-            <div class="token-picks">
+            <div class="token-name">${escapeAttr(TOKENS.find((t) => t.id === p.token)?.name || p.token)}</div>
+            <div class="token-picks" role="group" aria-label="Choose a token for ${escapeAttr(p.name)}">
               ${TOKENS.map((t) => {
                 const mine = p.token === t.id;
                 const used = taken.has(t.id) && !mine;
-                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}" aria-label="${t.name}" aria-pressed="${mine ? "true" : "false"}">${tokenSvg(t.id)}</button>`;
               }).join("")}
             </div>
           </div>
@@ -246,7 +251,7 @@ function renderSetup() {
         <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
       </div>
       <div class="setup-bar">
-        <button type="button" class="primary start-glow" id="start">Start game</button>
+        <button type="button" class="primary start-glow" id="start">Play</button>
         ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
       </div>
     </div>
@@ -314,7 +319,7 @@ function beginMove(before, after) {
     pendingFrom = null;
     pendingMoverId = null;
     moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
-    const hopMs = prefs.fewer ? 70 : 440;
+    const hopMs = prefs.fewer ? 70 : (steps.length > 6 ? 180 : 320);
     const tick = () => {
       if (!moveAnim) return;
       const from = moveAnim.shown;
@@ -329,6 +334,7 @@ function beginMove(before, after) {
           if (!moveAnim) return;
           moveAnim = null;
           flushFx();
+          if (landing?.space != null) zoomToLanding(landing.space);
           render();
         }, hopMs);
         return;
@@ -1245,6 +1251,8 @@ function diceHtml() {
       ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
     <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : diceIdlePrompt()}</p>
+    <p class="doubles-call" id="doubles-call" ${state.dice && state.dice[0] === state.dice[1] ? "" : "hidden"}>Doubles!</p>
+    <p class="skip-hint" id="skip-hint" hidden>Tap the board to skip</p>
   </div>`;
 }
 
@@ -1264,7 +1272,7 @@ function maybeAnimateDice() {
   if (reduce) return;
   stage.classList.add("tumbling");
   stage.querySelectorAll(".die").forEach((die) => die.classList.add("rolling"));
-  tumbleUntil = performance.now() + 900;
+  tumbleUntil = performance.now() + 1000;
   document.body.classList.add("motion-busy");
   playSound("roll");
   const tumbleEnd = {
@@ -1288,15 +1296,21 @@ function maybeAnimateDice() {
       { transform: `rotateX(${spinX * 0.55}deg) rotateY(${-spinY * 0.62}deg)`, offset: 0.5 },
       { transform: `rotateX(${spinX * 0.82}deg) rotateY(${spinY * 0.86}deg)`, offset: 0.76 },
       { transform: tumbleEnd[value] || tumbleEnd[1] },
-    ], { duration: 820, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
+    ], { duration: 980, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
   });
   stage.querySelector(".dice-pair")?.animate([
-    { transform: "translateY(0) scale(1, 1)" },
-    { transform: "translateY(-16px) scale(1.04, 0.96)", offset: 0.22 },
-    { transform: "translateY(-4px) scale(0.96, 1.06)", offset: 0.48 },
-    { transform: "translateY(-12px) scale(1.03, 0.97)", offset: 0.72 },
-    { transform: "translateY(0) scale(1, 1)" },
-  ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+    { transform: "translateY(-28px) scale(1.08, 0.9) rotate(-8deg)", offset: 0.18 },
+    { transform: "translateY(6px) scale(0.92, 1.1) rotate(6deg)", offset: 0.4 },
+    { transform: "translateY(-16px) scale(1.05, 0.95) rotate(-3deg)", offset: 0.62 },
+    { transform: "translateY(3px) scale(0.98, 1.03) rotate(2deg)", offset: 0.82 },
+    { transform: "translateY(0) scale(1, 1) rotate(0deg)" },
+  ], { duration: 980, easing: "cubic-bezier(.18,.8,.2,1)", fill: "forwards" });
+  stage.querySelector(".dice-total")?.animate([
+    { transform: "scale(0.4)", opacity: 0 },
+    { transform: "scale(1.18)", opacity: 1, offset: 0.7 },
+    { transform: "scale(1)", opacity: 1 },
+  ], { duration: 420, delay: 620, easing: "cubic-bezier(.2,.9,.2,1)", fill: "both" });
   window.setTimeout(() => {
     stage.querySelector(".dice-pair")?.getAnimations().forEach((anim) => anim.cancel());
     stage.querySelectorAll(".die").forEach((die) => {
@@ -1304,12 +1318,12 @@ function maybeAnimateDice() {
       die.classList.remove("rolling");
     });
     stage.classList.remove("tumbling");
-  }, 840);
+  }, 1000);
   window.setTimeout(() => {
     tumbleUntil = 0;
     if (!moveAnim) document.body.classList.remove("motion-busy");
     if (state && !moveAnim && !pendingMove) render();
-  }, 900);
+  }, 1000);
 }
 
 function focusPlayer() {
@@ -1428,7 +1442,7 @@ function promptText() {
   if (state.phase === "jail") return `Pay $50, use a card, or roll for doubles.`;
   if (state.phase === "roll" && state.extraRoll) return `Rolled doubles. Roll again.`;
   if (state.phase === "roll") return `Roll the dice.`;
-  if (state.phase === "manage") return `Build, mortgage, or trade, then end the turn.`;
+  if (state.phase === "manage") return `Turn done. Build, mortgage, or trade, then tap End turn.`;
   return state.message || "";
 }
 
@@ -1483,12 +1497,7 @@ function renderActions() {
   }
   actionsEl.classList.toggle("auction-live", state.phase === "auction");
   if (state.phase === "auction") {
-    const actor = state.players.find((x) => x.id === auctionActorId(state));
-    const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
-    const plus10 = state.auction.highBid + 10;
-    const plus50 = state.auction.highBid + 50;
-    bits.push(`<button type="button" class="primary" data-act="bid" data-amount="${min}" ${actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>`);
-    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${plus10}" ${actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button><button type="button" data-act="bid" data-amount="${plus50}" ${actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button><button type="button" data-act="auctionPass">Pass</button></div>`);
+    bits.push(`<p class="auction-wait">Bid or pass on the auction stage.</p>`);
   }
   if (state.phase === "debt") {
     const d = state.debt;
@@ -1502,15 +1511,10 @@ function renderActions() {
     bits.push(`<div class="row"><button type="button" class="icon-build" data-act="manage">${btnIcon("hammer")}Build</button><button type="button" class="icon-trade" data-act="trade">${btnIcon("hands")}Trade</button></div>`);
   }
   if (state.phase === "manage") {
-    bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
+    bits.push(`<button type="button" class="primary end-turn-big" data-act="endTurn">End turn</button>`);
   }
   if (state.phase === "trade") {
-    const t = state.trade;
-    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.fromId, t.give))}</p>`);
-    bits.push(`<p class="trade-summary">${escapeAttr(tradeSideText(t.toId, t.want))}</p>`);
-    bits.push(confirmButton(t.fromId, t.confirmFrom));
-    bits.push(confirmButton(t.toId, t.confirmTo));
-    bits.push(`<button type="button" data-act="cancelTrade">Cancel trade</button>`);
+    bits.push(`<p class="trade-summary">Both players confirm on the trade table.</p>`);
   }
   actionsEl.innerHTML = bits.join("");
 }
@@ -1576,7 +1580,37 @@ function showRecap() {
   layer.hidden = false;
   layer.dataset.mode = "recap";
   layer.classList.toggle("still", !!prefs.fewer);
-  layer.innerHTML = `
+  layer.innerHTML = recapCardHtml(groups);
+  const dismiss = () => {
+    recapTurnShown = turn;
+    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
+    save();
+    closeHistoryLayer();
+    render();
+  };
+  bindRecapDismiss(layer, dismiss);
+}
+
+function syncHistoryUi(motionBusy) {
+  const layer = historyLayer();
+  if (!layer) return;
+  if (!state) {
+    closeHistoryLayer();
+    return;
+  }
+  if (historyOpen) return;
+  if (motionBusy) {
+    if (layer.dataset.mode === "recap") {
+      layer.hidden = true;
+    }
+    return;
+  }
+  if (state.phase === "roll" || state.phase === "jail") showHandoff();
+  else if (layer.dataset.mode === "recap" || layer.dataset.mode === "pass") closeHistoryLayer();
+}
+
+function recapCardHtml(groups) {
+  return `
     <div class="history-recap" id="history-recap" role="dialog" aria-label="Since your last turn">
       <div class="history-kicker">Since your last turn</div>
       <div class="history-recap-list">
@@ -1588,16 +1622,13 @@ function showRecap() {
       </div>
       <button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>
     </div>`;
-  const dismiss = () => {
-    recapTurnShown = turn;
-    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
-    save();
-    closeHistoryLayer();
-    render();
-  };
+}
+
+function bindRecapDismiss(layer, dismiss) {
   layer.querySelector("#history-continue")?.focus();
   const card = layer.querySelector("#history-recap");
   const list = layer.querySelector(".history-recap-list");
+  if (!card || !list) return;
   let scrollGesture = false;
   let startY = 0;
   let startScroll = 0;
@@ -1623,22 +1654,48 @@ function showRecap() {
   });
 }
 
-function syncHistoryUi(motionBusy) {
+function showHandoff() {
   const layer = historyLayer();
-  if (!layer) return;
-  if (!state) {
-    closeHistoryLayer();
+  if (!layer || !state || historyOpen) return;
+  const turn = state.historyMeta?.turn || 1;
+  const handoffSeen = Math.max(handoffSeenTurn, state.historyMeta?.handoffSeenTurn || 0);
+  if (turn <= 1 || handoffSeen === turn) {
+    showRecap();
     return;
   }
-  if (historyOpen) return;
-  if (motionBusy) {
-    if (layer.dataset.mode === "recap") {
-      layer.hidden = true;
+  if (layer.dataset.mode === "pass" && !layer.hidden) return;
+  const p = current();
+  const groups = recapGroups(state);
+  const seen = Math.max(recapTurnShown, state.historyMeta?.recapSeenTurn || 0);
+  const recap = groups.length && seen !== turn ? groups : [];
+  layer.hidden = false;
+  layer.dataset.mode = "pass";
+  layer.classList.toggle("still", !!prefs.fewer);
+  layer.innerHTML = `
+    <div class="pass-screen${recap.length ? " with-recap" : ""}" id="pass-screen" style="--pc:${p.color}" role="dialog" aria-label="Pass the iPad to ${escapeAttr(p.name)}">
+      <div class="pass-head">
+        <span class="pass-token" style="background:${p.color}">${tokenSvg(p.token)}</span>
+        <strong>Pass the iPad to ${escapeAttr(p.name)}</strong>
+      </div>
+      ${recap.length ? recapCardHtml(recap) : `<button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>`}
+    </div>`;
+  const dismiss = () => {
+    handoffSeenTurn = turn;
+    if (state.historyMeta) state.historyMeta.handoffSeenTurn = turn;
+    if (recap.length) {
+      recapTurnShown = turn;
+      if (state.historyMeta) state.historyMeta.recapSeenTurn = turn;
     }
-    return;
-  }
-  if (state.phase === "roll" || state.phase === "jail") showRecap();
-  else if (layer.dataset.mode === "recap") closeHistoryLayer();
+    save();
+    closeHistoryLayer();
+    render();
+  };
+  if (recap.length) bindRecapDismiss(layer, dismiss);
+  else layer.querySelector("#history-continue")?.focus();
+  layer.querySelector("#pass-screen").addEventListener("click", (e) => {
+    if (e.target.closest("#history-recap")) return;
+    dismiss();
+  });
 }
 
 function render() {
@@ -1686,12 +1743,16 @@ function render() {
   } else if (state.phase === "auction" && state.auction) {
     hideShort();
     showAuctionDeed();
+  } else if (state.phase === "trade" && state.trade) {
+    hideShort();
+    showTradeConfirm();
   }
-  else if (overlayEl.dataset.buy || overlayEl.dataset.auction) {
+  else if (overlayEl.dataset.buy || overlayEl.dataset.auction || overlayEl.dataset.trade) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
     delete overlayEl.dataset.auction;
+    delete overlayEl.dataset.trade;
   }
   if (state.phase === "gameover") {
     document.body.classList.add("game-over");
@@ -1719,6 +1780,8 @@ function render() {
   }
   fitBoard();
   placeLandingLabel();
+  const skipHint = document.getElementById("skip-hint");
+  if (skipHint) skipHint.hidden = !(moveAnim || pendingMove || tumbleTimer);
   syncHistoryUi(motionBusy || fxBusy);
 }
 
@@ -1775,27 +1838,76 @@ function showBuyDeed(index) {
   `;
 }
 
+function bidChips(amount) {
+  const n = Math.max(1, Math.min(8, Math.ceil((amount || 10) / 10)));
+  return Array.from({ length: n }, (_, i) => `<i class="bid-chip" style="--i:${i}"></i>`).join("");
+}
+
 function showAuctionDeed() {
   const index = state.auction.spaceIndex;
   const actor = state.players.find((x) => x.id === auctionActorId(state));
+  const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
+  const plus10 = state.auction.highBid + 10;
+  const plus50 = state.auction.highBid + 50;
+  const leader = state.players.find((x) => x.id === state.auction.highBidder);
+  const passed = (state.auction.passed || []).map((id) => state.players.find((p) => p.id === id)?.name).filter(Boolean);
   overlayEl.hidden = false;
   overlayEl.dataset.auction = "1";
   delete overlayEl.dataset.buy;
+  delete overlayEl.dataset.trade;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}">
+    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}" data-bid="${state.auction.highBid}">
       <div class="sheet-body auction-body">
         ${deedCardHtml(index)}
-        <div class="auction-side">
+        <div class="auction-side auction-stage">
+          <p class="auction-kicker">Auction</p>
           <p class="auction-bidder">${escapeAttr(actor?.name || "Bidder")}</p>
           <p class="auction-bid">Current bid ${money(state.auction.highBid)}</p>
+          <p class="auction-leader">${leader ? `${escapeAttr(leader.name)} leads` : "No bids yet"}</p>
+          <div class="bid-chips" aria-label="Bid chips">${bidChips(state.auction.highBid)}</div>
+          ${passed.length ? `<p class="auction-passed">Passed: ${passed.map((name) => escapeAttr(name)).join(", ")}</p>` : ""}
         </div>
       </div>
-      <div class="sheet-foot">
-        <button type="button" class="primary" data-act="bid" data-amount="${state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement}">Bid ${money(state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement)}</button>
+      <div class="sheet-foot auction-foot">
+        <button type="button" class="primary" data-act="bid" data-amount="${min}" ${!actor || actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>
+        <button type="button" data-act="bid" data-amount="${plus10}" ${!actor || actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button>
+        <button type="button" data-act="bid" data-amount="${plus50}" ${!actor || actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button>
         <button type="button" data-act="auctionPass">Pass</button>
       </div>
     </div>
   `;
+}
+
+function showTradeConfirm() {
+  const t = state.trade;
+  const from = state.players[t.fromId];
+  const to = state.players[t.toId];
+  overlayEl.hidden = false;
+  overlayEl.dataset.trade = "1";
+  delete overlayEl.dataset.buy;
+  delete overlayEl.dataset.auction;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky trade-confirm" data-trade-confirm="1">
+      <div class="sheet-body">
+        <h2>Confirm trade</h2>
+        <p class="trade-handshake">${t.confirmFrom && t.confirmTo ? "Handshake" : "Both players confirm"}</p>
+        <div class="trade-sides">
+          <section class="trade-side" style="--pc:${from.color}">
+            <span class="pass-token" style="background:${from.color}">${tokenSvg(from.token)}</span>
+            <p>${escapeAttr(tradeSideText(t.fromId, t.give))}</p>
+            ${confirmButton(t.fromId, t.confirmFrom)}
+          </section>
+          <section class="trade-side" style="--pc:${to.color}">
+            <span class="pass-token" style="background:${to.color}">${tokenSvg(to.token)}</span>
+            <p>${escapeAttr(tradeSideText(t.toId, t.want))}</p>
+            ${confirmButton(t.toId, t.confirmTo)}
+          </section>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" data-act="cancelTrade">Cancel trade</button>
+      </div>
+    </div>`;
 }
 
 function showCard(cardId) {
@@ -1846,19 +1958,27 @@ function showWinner() {
     if (a.bankrupt !== b.bankrupt) return a.bankrupt ? 1 : -1;
     return standingWorth(b) - standingWorth(a) || a.id - b.id;
   });
+  const stats = endGameStats(state);
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
+        <div class="winner-art" aria-hidden="true">${castSvg("willa", "grin")}</div>
         <div class="trophy" aria-hidden="true">🏆</div>
         <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
+        <div class="end-stats" data-end-stats>
+          <div><b>${stats.turns}</b><span>Turns</span></div>
+          <div><b>${money(stats.rent)}</b><span>Rent collected</span></div>
+          <div><b>${stats.biggest.amount ? money(stats.biggest.amount) : "—"}</b><span>Biggest deal</span></div>
+        </div>
+        <p class="biggest-deal">${escapeAttr(stats.biggest.text)}</p>
         <ol class="standings">
           ${standings.map((p, i) => `<li class="${p.bankrupt ? "out" : ""}"><span>${i + 1}. ${escapeAttr(p.name)}</span><span>${p.bankrupt ? "Out" : money(standingWorth(p))}</span></li>`).join("")}
         </ol>
       </div>
       <div class="sheet-foot">
-        <button type="button" class="primary" id="winner-new">New game</button>
+        <button type="button" class="primary" id="winner-rematch">Rematch</button>
       </div>
     </div>
   `;
@@ -1991,11 +2111,21 @@ function showManage() {
   fitWholeWords();
 }
 
+function readTradeCash() {
+  if (!tradeDraft) return;
+  const give = overlayEl.querySelector("#give-cash");
+  const want = overlayEl.querySelector("#want-cash");
+  if (give) tradeDraft.giveCash = Number(give.value || 0);
+  if (want) tradeDraft.wantCash = Number(want.value || 0);
+}
+
 function showTrade() {
   const from = current();
   const others = state.players.filter((p) => !p.bankrupt && p.id !== from.id);
   if (!tradeDraft) {
     tradeDraft = { toId: others[0].id, giveCash: 0, wantCash: 0, give: [], want: [] };
+  } else {
+    readTradeCash();
   }
   const to = state.players[tradeDraft.toId];
   const list = (playerId, key) => Object.keys(state.props).filter((i) => state.props[i].owner === playerId).map((i) => {
@@ -2006,19 +2136,22 @@ function showTrade() {
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky">
+    <div class="sheet sheet-sticky trade-table" data-trade-table="1">
       <div class="sheet-body">
         <h2>Trade</h2>
-        <p>${escapeAttr(from.name)} trades with</p>
         <div class="setup-row">${others.map((p) => `<button type="button" data-trade-to="${p.id}" class="${p.id === to.id ? "on" : ""}">${escapeAttr(p.name)}</button>`).join("")}</div>
-        <p>${escapeAttr(from.name)} gives cash</p>
-        <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" style="min-height:48px;width:100%">
-        <p>Properties</p>
-        <div class="trade-props">${list(from.id, "give")}</div>
-        <p>${escapeAttr(to.name)} gives cash</p>
-        <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" style="min-height:48px;width:100%">
-        <p>Properties</p>
-        <div class="trade-props">${list(to.id, "want")}</div>
+        <div class="trade-sides">
+          <section class="trade-side" style="--pc:${from.color}">
+            <h3><span class="tok" style="background:${from.color}">${tokenSvg(from.token)}</span> ${escapeAttr(from.name)} gives</h3>
+            <input id="give-cash" type="number" min="0" value="${tradeDraft.giveCash}" aria-label="${escapeAttr(from.name)} cash">
+            <div class="trade-props">${list(from.id, "give")}</div>
+          </section>
+          <section class="trade-side" style="--pc:${to.color}">
+            <h3><span class="tok" style="background:${to.color}">${tokenSvg(to.token)}</span> ${escapeAttr(to.name)} gives</h3>
+            <input id="want-cash" type="number" min="0" value="${tradeDraft.wantCash}" aria-label="${escapeAttr(to.name)} cash">
+            <div class="trade-props">${list(to.id, "want")}</div>
+          </section>
+        </div>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" id="offer-trade">Offer trade</button>
@@ -2048,7 +2181,9 @@ setupEl.addEventListener("click", (e) => {
       token: p.token,
       color: PLAYER_COLORS[i],
     }));
-    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed: Date.now() >>> 0 });
+    const seedParam = Number(new URLSearchParams(location.search).get("seed"));
+    const seed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam >>> 0 : Date.now() >>> 0;
+    state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed });
     seedHistory(state);
     save();
     render();
@@ -2064,11 +2199,39 @@ setupEl.addEventListener("input", (e) => {
   setup.players[Number(input.dataset.name)].name = input.value;
 });
 
+function zoomToLanding(index) {
+  if (prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const space = boardEl.querySelector(`[data-space="${index}"]`);
+  if (!space) return;
+  const board = boardEl.getBoundingClientRect();
+  const spot = space.getBoundingClientRect();
+  const x = ((spot.left + spot.width / 2) - board.left) / board.width * 100;
+  const y = ((spot.top + spot.height / 2) - board.top) / board.height * 100;
+  boardEl.style.transformOrigin = `${x}% ${y}%`;
+  boardEl.classList.add("land-zoom");
+  window.clearTimeout(zoomTimer);
+  zoomTimer = window.setTimeout(() => boardEl.classList.remove("land-zoom"), 900);
+}
+
+function skipBoardMoment() {
+  boardEl.classList.remove("land-zoom");
+  window.clearTimeout(zoomTimer);
+  if (fxLayerBusy() || boardFxBusy()) {
+    clearFx();
+    hideShort(true);
+    cardHold = false;
+    render();
+    return true;
+  }
+  return false;
+}
+
 boardEl.addEventListener("click", (e) => {
   if (moveAnim) {
     skipMove();
     return;
   }
+  if (skipBoardMoment()) return;
   const space = e.target.closest("[data-space]");
   if (!space || !state) return;
   showDeed(Number(space.dataset.space));
@@ -2086,16 +2249,17 @@ overlayEl.addEventListener("click", (e) => {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
-    if (state?.phase === "buy") render();
+    if (state?.phase === "buy" || state?.phase === "gameover") render();
     return;
   }
-  if (e.target.closest("#winner-new")) {
-    askNewGame();
+  if (e.target.closest("#winner-rematch") || e.target.closest("#winner-new")) {
+    askNewGame(!!e.target.closest("#winner-rematch"));
     return;
   }
   if (e.target.closest("#offer-trade")) {
-    const giveCash = Number(overlayEl.querySelector("#give-cash").value || 0);
-    const wantCash = Number(overlayEl.querySelector("#want-cash").value || 0);
+    readTradeCash();
+    const giveCash = tradeDraft.giveCash;
+    const wantCash = tradeDraft.wantCash;
     overlayEl.hidden = true;
     dispatch({
       type: "proposeTrade",
@@ -2192,8 +2356,12 @@ function onAction(e) {
   dispatch({ type: act === "bid" ? "auctionBid" : act });
 }
 
-function askNewGame() {
+let rematchPending = false;
+
+function askNewGame(rematch = false) {
+  rematchPending = !!rematch && !!state;
   overlayEl.hidden = false;
+  overlayEl.classList.remove("victory-layer");
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky" data-new-game="1">
       <div class="sheet-body">
@@ -2208,13 +2376,33 @@ function askNewGame() {
   `;
   overlayEl.querySelector("#cancel-new").focus();
   overlayEl.querySelector("#confirm-new").onclick = () => {
+    const roster = rematchPending && state
+      ? state.players.map((p) => ({ name: p.name, token: p.token, color: p.color }))
+      : null;
+    const pot = rematchPending && state ? !!state.settings.freeParkingPot : setup.freeParkingPot;
     localStorage.removeItem(SAVE_KEY);
-    state = null;
     landing = null;
     turnNotices = [];
     moveAnim = null;
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
+    overlayEl.classList.remove("victory-layer");
+    document.body.classList.remove("game-over", "celebrate");
+    delete document.body.dataset.confetti;
+    if (roster) {
+      setup.count = roster.length;
+      roster.forEach((p, i) => {
+        setup.players[i].name = p.name;
+        setup.players[i].token = p.token;
+      });
+      setup.freeParkingPot = pot;
+      state = createGame({ players: roster, freeParkingPot: pot, seed: Date.now() >>> 0 });
+      seedHistory(state);
+      save();
+    } else {
+      state = null;
+    }
+    rematchPending = false;
     render();
   };
 }

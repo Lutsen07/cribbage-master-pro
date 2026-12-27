@@ -339,6 +339,7 @@ export function describeFx(before, after) {
   else if (after.phase === "card" && before.phase !== "card") fx.kind = after.pending?.deck === "chest" ? "chest" : "chance";
   else if (/goes to Jail/.test(text)) fx.kind = "jail";
   else if (/out of Jail|leaves Jail|used a Get Out of Jail Free card/.test(text)) fx.kind = "leave";
+  else if (/keeps a Get Out of Jail Free/.test(text)) fx.kind = "keep";
   else if (/bought /.test(text)) fx.kind = "buy";
   else if (/ rent for /.test(text)) fx.kind = "rent";
   else if (/passed GO|landed on GO|collected \$200 for GO/.test(text)) fx.kind = "go";
@@ -347,6 +348,7 @@ export function describeFx(before, after) {
   else if (/built a house/.test(text)) fx.kind = "build";
   else if (/mortgaged/.test(text)) fx.kind = "mortgage";
   else if (after.phase === "auction" && before.phase !== "auction") fx.kind = "auction";
+  else if (/ won .+ for \$/.test(text)) fx.kind = "auctionWin";
   else if (/ bid \$/.test(text)) fx.kind = "bid";
   else if (/Trade completed/.test(text)) fx.kind = "trade";
   else if (after.dice && (!before.dice || before.dice.join() !== after.dice.join())) fx.kind = "roll";
@@ -370,7 +372,8 @@ function flipCard(chest) {
   cardHold = true;
   const card = document.createElement("div");
   card.className = `fx-flip ${chest ? "chest" : "chance"}`;
-  card.innerHTML = `<div class="fx-flip-inner"><div class="fx-flip-back">${chest ? `<span class="chest-mark" aria-hidden="true"><i></i><b></b></span>` : "?"}</div><div class="fx-flip-front">${chest ? "Chest" : "Chance"}</div></div>`;
+  const pendingText = "";
+  card.innerHTML = `<div class="fx-flip-inner"><div class="fx-flip-back">${chest ? `<span class="chest-mark" aria-hidden="true"><i></i><b></b></span>` : "?"}</div><div class="fx-flip-front">${chest ? "Community Chest" : "Chance"}${pendingText}</div></div>`;
   host.appendChild(card);
   const inner = card.querySelector(".fx-flip-inner");
   const anim = inner.animate([
@@ -401,6 +404,7 @@ function flipCard(chest) {
 }
 
 export function spawnConfetti() {
+  if (document.body.classList.contains("fewer-motion") || prefersFewer()) return;
   let hostWin = document.getElementById("victory-fx");
   if (!hostWin) {
     hostWin = document.createElement("div");
@@ -451,13 +455,25 @@ export function playFx(fx, fewer) {
         { transform: "translate(-50%, -20%) scale(0.35) rotate(-10deg)", opacity: 0 },
         { transform: "translate(-50%, -50%) scale(1.06) rotate(0deg)", opacity: 1 },
       ], { duration: 220, easing: "cubic-bezier(.2,1.15,.3,1)", fill: "forwards" });
+      const stamp = document.createElement("div");
+      stamp.className = "fx-stamp";
+      stamp.style.setProperty("--pc", buyer.color || "#1b4332");
+      stamp.textContent = "Sold";
+      place(stamp, landed);
+      host.appendChild(stamp);
+      stamp.animate([
+        { transform: "translate(-50%, -50%) scale(0.4)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1.08)", opacity: 1, offset: 0.45 },
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+      ], { duration: 420, easing: "cubic-bezier(.2,1.1,.3,1)", fill: "forwards" });
+      window.setTimeout(() => stamp.remove(), 1100);
       window.setTimeout(() => {
-        arc(card, from, chipPoint(buyer.id), 640, 110, 14, 0.9);
+        arc(card, from, chipPoint(buyer.id), 520, 110, 14, 0.9);
         window.setTimeout(() => {
           sparkle(chipPoint(buyer.id));
           card.remove();
-        }, 660);
-      }, 300);
+        }, 540);
+      }, 280);
     }
     laterShort("buy", fewer);
   } else if (fx.kind === "rent") {
@@ -468,6 +484,18 @@ export function playFx(fx, fewer) {
     if (payer && owner && !quiet) {
       const amount = Number(m[3]);
       coinStream(chipPoint(payer.id), chipPoint(owner.id), Math.max(8, Math.min(12, 6 + Math.round(amount / 20))));
+      const tag = document.createElement("div");
+      tag.className = "fx-rent-amount";
+      tag.textContent = `Rent $${amount}`;
+      const mid = { x: (chipPoint(payer.id).x + chipPoint(owner.id).x) / 2, y: (chipPoint(payer.id).y + chipPoint(owner.id).y) / 2 };
+      place(tag, mid);
+      host?.appendChild(tag);
+      tag.animate([
+        { transform: "translate(-50%, -40%) scale(0.7)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1.06)", opacity: 1, offset: 0.35 },
+        { transform: "translate(-50%, -70%) scale(1)", opacity: 0 },
+      ], { duration: 1100, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      window.setTimeout(() => tag.remove(), 1120);
       const prevPayer = before.players.find((p) => p.id === payer.id);
       const prevOwner = before.players.find((p) => p.id === owner.id);
       if (prevPayer) tickCash(payer.id, prevPayer.cash, payer.cash, 980);
@@ -488,6 +516,7 @@ export function playFx(fx, fewer) {
         { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.78 },
         { transform: "translate(-50%, -50%) scale(0.86) rotate(-4deg)", opacity: 0 },
       ], { duration: 980, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
+      burst.insertAdjacentHTML("beforeend", "<em>+$200</em>");
       window.setTimeout(() => burst.remove(), 1000);
       for (let i = 0; i < 6; i++) {
         const note = document.createElement("div");
@@ -572,6 +601,25 @@ export function playFx(fx, fewer) {
         }, 1040);
       }
     }
+    laterShort("leave", fewer);
+  } else if (fx.kind === "keep") {
+    if (!quiet && host) {
+      const keeper = after.players.find((p) => fx.lines.some((line) => line.startsWith(p.name + " keeps"))) || after.players[after.currentIndex];
+      const card = document.createElement("div");
+      card.className = "fx-keep";
+      card.textContent = "Get Out of Jail Free";
+      host.appendChild(card);
+      const from = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      const tray = document.querySelector(`[data-player="${keeper.id}"] .badge`) || document.querySelector(`[data-player="${keeper.id}"]`);
+      const box = tray?.getBoundingClientRect();
+      const to = box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : from;
+      place(card, from);
+      card.animate([
+        { transform: "translate(-50%, -50%) scale(1) rotate(-8deg)", opacity: 1 },
+        { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(0.42) rotate(8deg)`, opacity: 1 },
+      ], { duration: 720, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      window.setTimeout(() => card.remove(), 760);
+    }
   } else if (fx.kind === "build" || fx.kind === "hotel") {
     const hotel = fx.kind === "hotel";
     const index = builtSpace(after, hotel, fx.lines);
@@ -596,8 +644,8 @@ export function playFx(fx, fewer) {
             { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1, offset: 0.46 },
             { transform: `translate(calc(-50% + ${inwardX * 0.58}px), calc(-50% + 6px)) scale(0.96) rotate(${i % 2 ? 6 : -6}deg)`, opacity: 1, offset: 0.74 },
             { transform: `translate(calc(-50% + ${inwardX}px), calc(-50% + 12px)) scale(0.34) rotate(${i % 2 ? 8 : -8}deg)`, opacity: 0.18, offset: 1 },
-          ], { duration: 1180, delay: i * 24, easing: "linear", fill: "both" });
-          window.setTimeout(() => h.remove(), 1180 + i * 24);
+          ], { duration: 520, delay: i * 16, easing: "linear", fill: "both" });
+          window.setTimeout(() => h.remove(), 560 + i * 16);
         }
       }
       const dropBuilding = () => {
@@ -613,7 +661,7 @@ export function playFx(fx, fewer) {
           { transform: "translate(-50%, -8%) scale(1.4, 0.56) rotate(3deg)", opacity: 1, offset: 0.74 },
           { transform: "translate(-50%, -62%) scale(0.88, 1.16) rotate(-3deg)", opacity: 1, offset: 0.88 },
           { transform: "translate(-50%, -50%) scale(1, 1) rotate(0deg)", opacity: 1, offset: 1 },
-        ], { duration: hotel ? 860 : 820, easing: "linear", fill: "forwards" });
+        ], { duration: hotel ? 620 : 700, easing: "linear", fill: "forwards" });
         const puffY = p.y + (hotel ? 70 : 56);
         const puffs = [];
         for (let i = 0; i < 3; i++) {
@@ -628,11 +676,11 @@ export function playFx(fx, fewer) {
         window.setTimeout(() => {
           drop.remove();
           puffs.forEach((puff) => puff.remove());
-        }, hotel ? 1280 : 1220);
+        }, hotel ? 700 : 760);
       };
-      if (hotel) window.setTimeout(dropBuilding, 1260);
+      if (hotel) window.setTimeout(dropBuilding, 480);
       else dropBuilding();
-      window.setTimeout(() => marks?.classList.remove("fx-hold"), hotel ? 2680 : 1220);
+      window.setTimeout(() => marks?.classList.remove("fx-hold"), hotel ? 1180 : 780);
     }
     laterShort(hotel ? "hotel" : "build", fewer);
   } else if (fx.kind === "mortgage") {
@@ -676,6 +724,22 @@ export function playFx(fx, fewer) {
         { transform: "translate(-50%, -62%) scale(0.96) rotate(0deg)", opacity: 1 },
       ], { duration: 860, easing: "cubic-bezier(.2,.9,.2,1)", fill: "forwards" });
       window.setTimeout(() => panel.remove(), 880);
+    }
+  } else if (fx.kind === "auctionWin") {
+    if (!quiet && host) {
+      const stamp = document.createElement("div");
+      stamp.className = "fx-stamp auction-win-stamp";
+      const line = fx.lines.find((l) => / won /.test(l)) || "Sold";
+      stamp.textContent = "Sold";
+      stamp.setAttribute("aria-label", line);
+      stamp.style.left = "50%";
+      stamp.style.top = "42%";
+      host.appendChild(stamp);
+      stamp.animate([
+        { transform: "translate(-50%, -50%) scale(1.7) rotate(-18deg)", opacity: 0 },
+        { transform: "translate(-50%, -50%) scale(1) rotate(-12deg)", opacity: 1 },
+      ], { duration: 320, easing: "cubic-bezier(.2,1.45,.3,1)", fill: "both" });
+      window.setTimeout(() => stamp.remove(), 1100);
     }
   } else if (fx.kind === "auction") {
     if (!quiet && host) {
@@ -764,7 +828,7 @@ export function playFx(fx, fewer) {
       });
       const out = document.createElement("div");
       out.className = "fx-out";
-      out.innerHTML = `<strong>${gone.name} is out</strong><span>${toBank || !creditor ? "Deeds return to the Bank" : `Deeds go to ${creditor.name}`}</span>`;
+      out.innerHTML = `<span class="bust-cast">${castSvg("juniper", "stern")}</span><strong>${gone.name} is out</strong><span>${toBank || !creditor ? "Deeds return to the Bank" : `Deeds go to ${creditor.name}`}</span>`;
       host.appendChild(out);
       out.animate([
         { transform: "translate(-50%, -40%) scale(0.72)", opacity: 0 },

@@ -10,9 +10,9 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 4 | Tests | Wait for `#history-recap` in `r13-history-recap.mjs` | The test reads the recap before it paints under load | done | #15 |
 | 5 | Accessibility | Focus Continue when the recap opens | The recap can be dismissed without hunting for the bar | done | #15 |
 | 6 | Flow | Escape closes the History sheet | A large sheet should close without aiming at Close | done | #15 |
-| 7 | Start | Polished start screen with a lit board preview and big Play button | The first screen should feel like a finished game | todo | |
-| 8 | Setup | Token picking with large cast pieces, colors, and names | Families choose a piece before the first roll | todo | |
-| 9 | Dice | Juicier dice roll with weight, bounce, and a clear total | The roll is the moment everyone watches | todo | |
+| 7 | Start | Polished start screen with a lit board preview and big Play button | The first screen should feel like a finished game | done | #17 |
+| 8 | Setup | Token picking with large cast pieces, colors, and names | Families choose a piece before the first roll | done | #17 |
+| 9 | Dice | Juicier dice roll with weight, bounce, and a clear total | The roll is the moment everyone watches | done | #17 |
 | 10 | Camera | Smooth zoom onto the landing space, then back to the full board | Landing should feel like the board noticed | todo | |
 | 11 | Cards | Full card-draw reveal with a flip, deck color, and readable text | Chance and Community Chest should feel like an event | todo | |
 | 12 | Buy | Signature buy animation: deed slides in, cash flies, owner color stamps the space | Buying is the heart of the game | todo | |
@@ -31,7 +31,7 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 25 | Hotels | Hotel placement gets its own short scene | A hotel is rarer than a house | todo | |
 | 26 | Board | Owned streets glow in the owner's color without covering the name | A glance should show who owns the block | todo | |
 | 27 | Setup | Player count and Free Parking choice as large illustrated cards | Setup should be obvious on a shared iPad | todo | |
-| 28 | Dice | Doubles callout with a second-roll prompt | Doubles are easy to miss in the banner | todo | |
+| 28 | Dice | Doubles callout with a second-roll prompt | Doubles are easy to miss in the banner | done | #17 |
 | 29 | Cards | Keep-card moment for Get Out of Jail Free | The card should land in the player's tray | todo | |
 | 30 | Auction | Bid chips that stack as the price climbs | The rising price should be visible | todo | |
 | 31 | Win | End-game stats: turns, rent collected, biggest deal | Families like to argue about the game afterward | todo | |
@@ -50,7 +50,7 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | todo | |
 | 45 | Style | Keep Willa, Ned, and Juniper as the only cast in every new scene | The preview already has its own people | todo | |
 | 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | #15 |
-| 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | todo | |
-| 48 | Flow | Show a tap-to-skip hint, and speed up long token walks | A walk can take 3–7 seconds with no hint | todo | |
+| 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | done | #17 |
+| 48 | Flow | Show a tap-to-skip hint, and speed up long token walks | A walk can take 3–7 seconds with no hint | done | #17 |
 | 49 | Accessibility | Banner and prompt use aria-live=polite | VoiceOver is not told about turn or prompt changes | todo | |
 | 50 | UI | Build-sheet property names stay on one line at 1024 | Names currently wrap onto 2–3 lines | todo | |

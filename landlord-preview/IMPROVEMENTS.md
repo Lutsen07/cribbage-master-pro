@@ -41,16 +41,16 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 35 | Board | Night-table lighting that keeps every label readable | Richer art must not hide prices or names | done | #22 |
 | 36 | Trade | Confirm step with both players' tokens and a final handshake | A trade should not complete on a stray tap | done | #19 |
 | 37 | Turn | Pass-the-iPad screen with the next player's token and color | The handoff is the pass-and-play ritual | done | #19 |
-| 38 | Build | Even-build guide that lights the streets still needing a house | Families ask which street can take the next house | done | |
+| 38 | Build | Even-build guide that lights the streets still needing a house | Families ask which street can take the next house | done | #24 |
 | 39 | Graphics | Token shadows and a small landing bounce | Pieces should sit on the board, not float | done | #22 |
 | 40 | Win | Confetti and the winner's token, skipped when Fewer animations is on | The celebration should still respect that setting | done | #20 |
-| 41 | Accessibility | Setup buttons say “4 players” and “Free Parking pot: off” | VoiceOver currently reads only “4” and “Off” | done | |
-| 42 | UI | Keep the turn banner one line at 1024 in WebKit | The banner renders taller in WebKit than in Chromium | done | |
+| 41 | Accessibility | Setup buttons say “4 players” and “Free Parking pot: off” | VoiceOver currently reads only “4” and “Off” | done | #24 |
+| 42 | UI | Keep the turn banner one line at 1024 in WebKit | The banner renders taller in WebKit than in Chromium | done | #24 |
 | 43 | Auction | Remove the duplicate Bid and Pass buttons if both copies are real | Auction actions may appear in the sheet and the action column | done | #19 |
 | 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | done | #22 |
 | 45 | Bugs | Open sheets sit above every board animation | History opened during a build can be covered by the animation | done | #18 |
 | 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | #15 |
 | 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | done | #17 |
 | 48 | Flow | Show a tap-to-skip hint, and speed up long token walks | A walk can take 3–7 seconds with no hint | done | #17 |
-| 49 | Accessibility | Banner and prompt use aria-live=polite | VoiceOver is not told about turn or prompt changes | done | |
-| 50 | UI | Build-sheet property names stay on one line at 1024 | Names currently wrap onto 2–3 lines | done | |
+| 49 | Accessibility | Banner and prompt use aria-live=polite | VoiceOver is not told about turn or prompt changes | done | #24 |
+| 50 | UI | Build-sheet property names stay on one line at 1024 | Names currently wrap onto 2–3 lines | done | #24 |

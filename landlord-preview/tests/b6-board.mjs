@@ -82,6 +82,7 @@ async function run(engine, name, width, height) {
   }));
   if (moving.scroll) throw new Error(name + " camera caused scroll " + JSON.stringify(moving));
   await page.waitForFunction(() => !window.__landlord.isMoving());
+  await page.waitForFunction(() => !document.querySelector(".board.land-zoom, .fx-stamp, .fx-house, .fx-hotel"));
 
   await page.click("#settings");
   await page.click("#fewer-toggle");

@@ -47,7 +47,11 @@ async function run(engine, name) {
     return {
       text: who.textContent,
       clipped: who.scrollWidth > who.clientWidth + 1,
-      overlapsCash: who.getBoundingClientRect().right > cash.getBoundingClientRect().left + 1,
+      overlapsCash: (() => {
+        const a = who.getBoundingClientRect();
+        const b = cash.getBoundingClientRect();
+        return a.right > b.left + 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
+      })(),
     };
   });
   if (!fit.text.includes("Player 1") || fit.clipped || fit.overlapsCash) {

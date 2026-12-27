@@ -1634,6 +1634,10 @@ function syncHistoryUi(motionBusy) {
     closeHistoryLayer();
     return;
   }
+  if (state.phase === "gameover") {
+    closeHistoryLayer();
+    return;
+  }
   if (historyOpen) return;
   if (motionBusy) {
     if (layer.dataset.mode === "recap") {

@@ -22,32 +22,32 @@ Rules, rents, cards, prices, and `js/engine.js` stay unchanged. Batch 1 is the p
 | 16 | Turn | Clear end-of-turn flow: what happened, then a big End turn | Pass-and-play stalls when the next step is unclear | done | #19 |
 | 17 | Win | Game-over celebration with winner art, stats, and a rematch button | The last moment should feel like a finish | done | #20 |
 | 18 | Bust | Bankruptcy scene with the original cast, then the board settles | Going out should be dramatic and then calm | done | #20 |
-| 19 | Board | Richer board art, warmer lighting, and a deeper table edge | The board should look like a crafted object | todo | |
+| 19 | Board | Richer board art, warmer lighting, and a deeper table edge | The board should look like a crafted object | done | #22 |
 | 20 | Sound | Ambient table sound and light music, with mute | A quiet room still feels like game night | todo | |
 | 21 | Feel | Haptic-style button press, dice thud, and cash tick | Touches should answer back | todo | |
 | 22 | Jail | Jail arrival and release scenes with the bars and the cast | Jail is a story beat, not just a label | done | #20 |
 | 23 | Rent | Rent moment: payer cash drops, owner cash rises, amount stays on screen | Money moving is the drama | done | #18 |
 | 24 | GO | Passing GO sends a $200 burst along the corner | The salary should be seen, not only logged | done | #18 |
 | 25 | Hotels | Hotel placement gets its own short scene | A hotel is rarer than a house | todo | |
-| 26 | Board | Owned streets glow in the owner's color without covering the name | A glance should show who owns the block | todo | |
+| 26 | Board | Owned streets glow in the owner's color without covering the name | A glance should show who owns the block | done | #22 |
 | 27 | Setup | Player count and Free Parking choice as large illustrated cards | Setup should be obvious on a shared iPad | todo | |
 | 28 | Dice | Doubles callout with a second-roll prompt | Doubles are easy to miss in the banner | done | #17 |
 | 29 | Cards | Keep-card moment for Get Out of Jail Free | The card should land in the player's tray | done | #20 |
 | 30 | Auction | Bid chips that stack as the price climbs | The rising price should be visible | done | #19 |
 | 31 | Win | End-game stats: turns, rent collected, biggest deal | Families like to argue about the game afterward | done | #20 |
-| 32 | Camera | Gentle pan that follows the moving token | The hop is easy to lose on a large board | todo | |
+| 32 | Camera | Gentle pan that follows the moving token | The hop is easy to lose on a large board | done | #22 |
 | 33 | Sound | Distinct sounds for buy, rent, jail, card, and win | Each event should be recognizable with eyes off the board | todo | |
 | 34 | Start | Resume card showing whose turn it is and the turn number | Coming back to a saved game should feel immediate | todo | |
-| 35 | Board | Night-table lighting that keeps every label readable | Richer art must not hide prices or names | todo | |
+| 35 | Board | Night-table lighting that keeps every label readable | Richer art must not hide prices or names | done | #22 |
 | 36 | Trade | Confirm step with both players' tokens and a final handshake | A trade should not complete on a stray tap | done | #19 |
 | 37 | Turn | Pass-the-iPad screen with the next player's token and color | The handoff is the pass-and-play ritual | done | #19 |
 | 38 | Build | Even-build guide that lights the streets still needing a house | Families ask which street can take the next house | todo | |
-| 39 | Graphics | Token shadows and a small landing bounce | Pieces should sit on the board, not float | todo | |
+| 39 | Graphics | Token shadows and a small landing bounce | Pieces should sit on the board, not float | done | #22 |
 | 40 | Win | Confetti and the winner's token, skipped when Fewer animations is on | The celebration should still respect that setting | done | #20 |
 | 41 | Accessibility | Setup buttons say “4 players” and “Free Parking pot: off” | VoiceOver currently reads only “4” and “Off” | todo | |
 | 42 | UI | Keep the turn banner one line at 1024 in WebKit | The banner renders taller in WebKit than in Chromium | todo | |
 | 43 | Auction | Remove the duplicate Bid and Pass buttons if both copies are real | Auction actions may appear in the sheet and the action column | done | #19 |
-| 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | todo | |
+| 44 | Board | Corner scenes for GO, Jail, Free Parking, and Go To Jail | The four corners should look finished | done | #22 |
 | 45 | Bugs | Open sheets sit above every board animation | History opened during a build can be covered by the animation | done | #18 |
 | 46 | Bugs | Change the dice prompt whenever rolling is not allowed | During trade confirm the dice still say “Tap the dice to roll” | done | #15 |
 | 47 | Accessibility | Dice readout contrast at least 4.5:1 | Cream text on the light-blue sky is about 2.25:1 | done | #17 |

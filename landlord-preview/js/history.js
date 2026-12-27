@@ -242,6 +242,26 @@ export function recordHistory(before, after, lines) {
   }
 }
 
+export function endGameStats(state) {
+  ensureHistory(state);
+  const turns = state?.historyMeta?.turn || 1;
+  let rent = 0;
+  let biggest = { amount: 0, text: "None yet" };
+  for (const event of state?.history || []) {
+    if (event.kind === "rent" && event.amount) rent += event.amount;
+    const auctionWin = event.kind === "auction" && /^Won /.test(event.text || "");
+    if ((event.kind === "buy" || auctionWin) && event.amount > biggest.amount) {
+      biggest = { amount: event.amount, text: event.text };
+    }
+    if (event.kind === "trade") {
+      const amounts = [...String(event.text || "").matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
+      const deal = amounts.reduce((sum, n) => sum + n, 0);
+      if (deal > biggest.amount) biggest = { amount: deal, text: event.text };
+    }
+  }
+  return { turns, rent, biggest };
+}
+
 export function recapGroups(state) {
   if (!state) return [];
   ensureHistory(state);

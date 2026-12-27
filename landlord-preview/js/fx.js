@@ -339,6 +339,7 @@ export function describeFx(before, after) {
   else if (after.phase === "card" && before.phase !== "card") fx.kind = after.pending?.deck === "chest" ? "chest" : "chance";
   else if (/goes to Jail/.test(text)) fx.kind = "jail";
   else if (/out of Jail|leaves Jail|used a Get Out of Jail Free card/.test(text)) fx.kind = "leave";
+  else if (/keeps a Get Out of Jail Free/.test(text)) fx.kind = "keep";
   else if (/bought /.test(text)) fx.kind = "buy";
   else if (/ rent for /.test(text)) fx.kind = "rent";
   else if (/passed GO|landed on GO|collected \$200 for GO/.test(text)) fx.kind = "go";
@@ -403,6 +404,7 @@ function flipCard(chest) {
 }
 
 export function spawnConfetti() {
+  if (document.body.classList.contains("fewer-motion") || prefersFewer()) return;
   let hostWin = document.getElementById("victory-fx");
   if (!hostWin) {
     hostWin = document.createElement("div");
@@ -598,6 +600,25 @@ export function playFx(fx, fewer) {
           if (live) live.style.opacity = "";
         }, 1040);
       }
+    }
+    laterShort("leave", fewer);
+  } else if (fx.kind === "keep") {
+    if (!quiet && host) {
+      const keeper = after.players.find((p) => fx.lines.some((line) => line.startsWith(p.name + " keeps"))) || after.players[after.currentIndex];
+      const card = document.createElement("div");
+      card.className = "fx-keep";
+      card.textContent = "Get Out of Jail Free";
+      host.appendChild(card);
+      const from = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      const tray = document.querySelector(`[data-player="${keeper.id}"] .badge`) || document.querySelector(`[data-player="${keeper.id}"]`);
+      const box = tray?.getBoundingClientRect();
+      const to = box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : from;
+      place(card, from);
+      card.animate([
+        { transform: "translate(-50%, -50%) scale(1) rotate(-8deg)", opacity: 1 },
+        { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(0.42) rotate(8deg)`, opacity: 1 },
+      ], { duration: 720, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+      window.setTimeout(() => card.remove(), 760);
     }
   } else if (fx.kind === "build" || fx.kind === "hotel") {
     const hotel = fx.kind === "hotel";
@@ -807,7 +828,7 @@ export function playFx(fx, fewer) {
       });
       const out = document.createElement("div");
       out.className = "fx-out";
-      out.innerHTML = `<strong>${gone.name} is out</strong><span>${toBank || !creditor ? "Deeds return to the Bank" : `Deeds go to ${creditor.name}`}</span>`;
+      out.innerHTML = `<span class="bust-cast">${castSvg("juniper", "stern")}</span><strong>${gone.name} is out</strong><span>${toBank || !creditor ? "Deeds return to the Bank" : `Deeds go to ${creditor.name}`}</span>`;
       host.appendChild(out);
       out.animate([
         { transform: "translate(-50%, -40%) scale(0.72)", opacity: 0 },

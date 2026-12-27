@@ -186,7 +186,7 @@ async function open(width, height) {
     };
     api.redraw();
   });
-  const auction = await page.evaluate(() => [...document.querySelectorAll("#actions button")].map((b) => b.textContent.trim()));
+  const auction = await page.evaluate(() => [...document.querySelectorAll("#overlay button, #actions button")].map((b) => b.textContent.trim()));
   if (auction.some((t) => /Bid \$19/.test(t))) throw new Error("auction still offers $19 " + JSON.stringify(auction));
   if (!auction.includes("Bid $10") || !auction.includes("+$10") || !auction.includes("+$50")) {
     throw new Error("auction round steps " + JSON.stringify(auction));

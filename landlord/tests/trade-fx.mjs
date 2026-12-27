@@ -36,7 +36,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(200);
 for (let i = 0; i < 3; i++) {
-  const btn = page.locator("[data-act=confirmTrade]");
+  const btn = page.locator("#overlay:not([hidden]) [data-act=confirmTrade]");
   if (!(await btn.count())) break;
   await btn.first().click();
   await page.waitForTimeout(180);

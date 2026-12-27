@@ -79,8 +79,10 @@ async function run(engine, name) {
   await page.waitForFunction(() => !window.__landlord.isMoving());
   if (await page.locator("#overlay [data-act=ackCard]").count()) await page.click("#overlay [data-act=ackCard]");
   await page.waitForFunction(() => !window.__landlord.isMoving());
+  await page.waitForFunction(() => !document.getElementById("board").classList.contains("land-zoom"));
   if (await page.locator("#overlay [data-act=buy]").count()) await page.click("#overlay [data-act=buy]");
   await page.waitForFunction(() => !window.__landlord.isMoving());
+  await page.waitForFunction(() => !document.querySelector(".board.land-zoom, .fx-stamp, .fx-house, .fx-hotel"));
   if (await page.locator("[data-act=endTurn]").count()) await page.click("[data-act=endTurn]");
   await page.waitForSelector("#pass-screen, #history-continue, [data-act=roll]");
   if (await page.locator("#history-continue").count()) await page.click("#history-continue");
@@ -108,6 +110,7 @@ async function run(engine, name) {
     api.redraw();
     api.forceDice([6, 6]);
   });
+  await page.waitForFunction(() => !window.__landlord.isMoving() && !document.querySelector(".board.land-zoom, .fx-stamp, .fx-house, .fx-hotel"));
   await page.click("[data-act=roll]");
   const hint = await page.evaluate(() => document.getElementById("skip-hint")?.hidden);
   if (hint) throw new Error(name + " skip hint missing during the walk");

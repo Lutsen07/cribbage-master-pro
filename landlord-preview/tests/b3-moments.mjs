@@ -27,6 +27,7 @@ async function run(engine, name) {
   });
   await page.waitForSelector(".fx-deed, .board.land-zoom", { timeout: 4000 }).catch(() => {});
   await page.waitForFunction(() => !window.__landlord.isMoving());
+  await page.waitForFunction(() => !document.getElementById("board").classList.contains("land-zoom"));
   if (await page.locator("#overlay [data-act=buy]").count()) {
     await page.click("#overlay [data-act=buy]");
     await page.waitForSelector(".fx-stamp, .fx-deed", { timeout: 2000 });
@@ -42,11 +43,14 @@ async function run(engine, name) {
     s.phase = "manage";
     s.pending = null;
     api.redraw();
-    api.dispatch({ type: "build", playerId: 0, spaceIndex: 1 });
   });
-  await page.waitForSelector(".fx-house", { timeout: 2000 });
+  await page.waitForFunction(() => !document.querySelector(".fx-stamp, .fx-house, .fx-hotel, .board.land-zoom"));
   await page.click("#history-btn");
   await page.waitForSelector("[data-history-log]");
+  await page.evaluate(() => {
+    window.__landlord.dispatch({ type: "build", playerId: 0, spaceIndex: 1 });
+  });
+  await page.waitForSelector(".fx-house", { timeout: 2000 });
   const stack = await page.evaluate(() => {
     const sheet = document.querySelector("[data-history-log]").getBoundingClientRect();
     const hit = document.elementFromPoint(sheet.left + sheet.width / 2, sheet.top + sheet.height / 2);

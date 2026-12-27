@@ -23,6 +23,7 @@ import {
 import { tokenSvg } from "./tokens.js?v=polish9y";
 import { landingMessage } from "./landing.js?v=polish9y";
 import { boardTileLabel } from "./board-label.js?v=polish9y";
+import { groupArt, specialArt } from "./board-art.js?v=polish9y";
 import { noticesFromLog } from "./notices.js?v=polish9y";
 import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns, endGameStats } from "./history.js?v=polish9y";
 import { die3d } from "./dice3d.js?v=polish9y";
@@ -100,6 +101,16 @@ window.__landlordCashTick = (playerId, value, done) => {
 };
 let prefs = loadPrefs();
 document.body.classList.toggle("fewer-motion", !!prefs.fewer);
+
+function applyTableMood() {
+  const night = prefs.night !== false;
+  document.body.classList.toggle("night-table", night);
+  document.body.classList.toggle("mood-still", !!prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const turn = state?.historyMeta?.turn || 1;
+  document.body.dataset.mood = !night ? "day" : turn < 8 ? "warm" : turn < 18 ? "dusk" : "cool";
+}
+
+applyTableMood();
 
 function freshSetup() {
   return {
@@ -328,14 +339,17 @@ function beginMove(before, after) {
       playSound("hop");
       renderBoard();
       fitTokens();
+      followCamera(moveAnim.shown);
       try { hopPiece(mover.id, from, moveAnim.shown); } catch (err) { console.warn(err); }
       if (moveAnim.index >= moveAnim.steps.length) {
         moveAnim.timer = window.setTimeout(() => {
           if (!moveAnim) return;
           moveAnim = null;
+          followCamera(null);
           flushFx();
           if (landing?.space != null) zoomToLanding(landing.space);
           render();
+          bounceLanding();
         }, hopMs);
         return;
       }
@@ -429,12 +443,14 @@ function skipMove() {
     piece.classList.remove("hopping");
   });
   if (!moveAnim) {
+    followCamera(null);
     flushFx();
     render();
     return;
   }
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
+  followCamera(null);
   flushFx();
   render();
 }
@@ -1031,18 +1047,27 @@ function spaceNameHtml(name) {
 }
 
 function spaceGlyph(sp) {
+  const rich = specialArt(sp);
+  if (rich) return rich;
   const common = `class="glyph" viewBox="0 0 32 32" aria-hidden="true"`;
-  if (sp.type === "railroad") return `<svg ${common}><rect x="6" y="8" width="20" height="12" rx="2" fill="#2c3e50"/><rect x="9" y="11" width="6" height="5" fill="#f4efe4"/><rect x="17" y="11" width="6" height="5" fill="#f4efe4"/><circle cx="11" cy="23" r="3" fill="#1c1915"/><circle cx="21" cy="23" r="3" fill="#1c1915"/></svg>`;
-  if (sp.type === "utility" && sp.index === 12) return `<svg ${common}><path d="M18 3L8 18h7l-1 11 12-17h-7z" fill="#c9a227"/></svg>`;
-  if (sp.type === "utility") return `<svg ${common}><path d="M16 4c6 8 8 12 8 16a8 8 0 1 1-16 0c0-4 2-8 8-16z" fill="#3d7ea6"/></svg>`;
-  if (sp.type === "chance") return `<svg ${common}><circle cx="16" cy="16" r="12" fill="#c0392b"/><text x="16" y="21" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">?</text></svg>`;
-  if (sp.type === "chest") return `<svg ${common}><rect x="5" y="12" width="22" height="14" rx="2" fill="#8a5a2b"/><rect x="5" y="8" width="22" height="6" rx="2" fill="#c9a227"/><rect x="14" y="15" width="4" height="6" fill="#f4efe4"/></svg>`;
-  if (sp.type === "tax") return `<svg ${common}><rect x="8" y="4" width="16" height="24" rx="2" fill="#f4efe4" stroke="#1c1915"/><path d="M12 12h8M12 17h8M12 22h5" stroke="#1c1915" stroke-width="1.6"/></svg>`;
   if (sp.type === "go") return `<svg ${common}><circle cx="16" cy="16" r="13" fill="#e7f6d8"/><path d="M6 16h12" stroke="#1e8449" stroke-width="3.2" stroke-linecap="round"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
   if (sp.type === "jail") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="3" fill="#efe6d4" stroke="#1c1915" stroke-width="1.8"/><path d="M11 5v22M16 5v22M21 5v22M5 12h22M5 20h22" stroke="#1c1915" stroke-width="1.5"/></svg>`;
   if (sp.type === "parking") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="5" fill="#1f6feb"/><path d="M12 23V9h6a4 4 0 0 1 0 8h-6" fill="none" stroke="#fff" stroke-width="2.2"/></svg>`;
   if (sp.type === "gotojail") return `<svg ${common}><rect x="6" y="7" width="20" height="18" rx="2" fill="#f8d7d2" stroke="#9b2226" stroke-width="1.8"/><path d="M11 7v18M16 7v18M21 7v18" stroke="#9b2226" stroke-width="1.5"/><path d="M8 16h16" stroke="#9b2226" stroke-width="1.5"/></svg>`;
   return "";
+}
+
+function cornerCast(kind) {
+  const who = kind === "go" ? "willa" : kind === "parking" ? "ned" : "juniper";
+  const mood = kind === "gotojail" || kind === "jail" ? "stern" : "grin";
+  return `<span class="corner-cast" aria-hidden="true">${castSvg(who, mood)}</span>`;
+}
+
+function ownsFullSet(index) {
+  const sp = SPACES[index];
+  const owner = state.props[index]?.owner;
+  if (owner == null || !sp.group || !GROUP_MEMBERS[sp.group]) return false;
+  return GROUP_MEMBERS[sp.group].every((i) => state.props[i].owner === owner);
 }
 
 function buildingMarks(houses) {
@@ -1113,23 +1138,24 @@ function renderBoard() {
     const tokens = here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("");
     let face = "";
     if (sp.type === "go") {
-      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      face = `${cornerCast("go")}<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else if (sp.type === "jail") {
       const jailed = here.filter((p) => p.inJail);
       const visiting = here.filter((p) => !p.inJail);
-      face = `<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
+      face = `${cornerCast("jail")}<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
     } else if (corner) {
-      face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+      face = `${cornerCast(sp.type)}<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
     } else {
       face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
-        ${spaceGlyph(sp)}
+        ${sp.type === "street" ? groupArt(sp.group) : spaceGlyph(sp)}
         <span class="nm">${spaceNameHtml(boardDisplayName(sp))}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
         <span class="houses">${marks}</span>
         <span class="tokens" data-count="${here.length}">${tokens}</span>`;
     }
+    const ownedClass = owner && sp.type === "street" ? ` owned${ownsFullSet(i) ? " set" : ""}` : "";
     cells.push(`
-      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+      <button type="button" class="space ${corner ? "corner" : ""}${ownedClass} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${owner ? `--own:${owner.color};` : ""}${landing && landing.space === i ? `--land:${landing.color}` : ""}">
         ${face}
         ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
@@ -1779,6 +1805,7 @@ function render() {
     paintLandingLabel();
   }
   fitBoard();
+  applyTableMood();
   placeLandingLabel();
   const skipHint = document.getElementById("skip-hint");
   if (skipHint) skipHint.hidden = !(moveAnim || pendingMove || tumbleTimer);
@@ -2199,6 +2226,33 @@ setupEl.addEventListener("input", (e) => {
   setup.players[Number(input.dataset.name)].name = input.value;
 });
 
+function followCamera(index) {
+  const slot = document.getElementById("stage") || boardEl.parentElement;
+  if (slot) slot.style.overflow = "hidden";
+  if (index == null || prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    boardEl.style.translate = "";
+    boardEl.classList.remove("cam-follow");
+    return;
+  }
+  const space = boardEl.querySelector(`[data-space="${index}"]`);
+  if (!space) return;
+  const board = boardEl.getBoundingClientRect();
+  const spot = space.getBoundingClientRect();
+  const dx = Math.max(-16, Math.min(16, (board.left + board.width / 2) - (spot.left + spot.width / 2))) * 0.18;
+  const dy = Math.max(-16, Math.min(16, (board.top + board.height / 2) - (spot.top + spot.height / 2))) * 0.18;
+  boardEl.classList.add("cam-follow");
+  boardEl.style.translate = `${dx}px ${dy}px`;
+}
+
+function bounceLanding() {
+  if (!landing || prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const piece = document.querySelector(`[data-piece="${landing.playerId}"]`);
+  if (!piece) return;
+  piece.classList.remove("land-bounce");
+  void piece.offsetWidth;
+  piece.classList.add("land-bounce");
+}
+
 function zoomToLanding(index) {
   if (prefs.fewer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const space = boardEl.querySelector(`[data-space="${index}"]`);
@@ -2437,6 +2491,7 @@ function showSettings() {
     <h2>Settings</h2>
     <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
     <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
+    <div class="toggle"><span>Night lighting</span><button type="button" id="night-toggle">${prefs.night !== false ? "On" : "Off"}</button></div>
     <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
     <p>${state?.settings.freeParkingPot ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot." : "Official rules: Free Parking does nothing."}</p>
     <button type="button" class="primary" data-close="1">Done</button>
@@ -2452,6 +2507,11 @@ overlayEl.addEventListener("click", (e) => {
     prefs = savePrefs({ ...prefs, fewer: !prefs.fewer });
     document.body.classList.toggle("fewer-motion", !!prefs.fewer);
     e.target.textContent = prefs.fewer ? "On" : "Off";
+    applyTableMood();
+  } else if (e.target.id === "night-toggle") {
+    prefs = savePrefs({ ...prefs, night: prefs.night === false });
+    e.target.textContent = prefs.night !== false ? "On" : "Off";
+    applyTableMood();
   }
 });
 

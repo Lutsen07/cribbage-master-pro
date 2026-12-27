@@ -3,7 +3,7 @@ const PREF_KEY = "landlord-preview-prefs";
 
 let ctx = null;
 let unlocked = false;
-let prefs = { mute: false, fewer: false };
+let prefs = { mute: false, fewer: false, night: true };
 
 export function loadPrefs() {
   try {
@@ -11,15 +11,16 @@ export function loadPrefs() {
     if (raw && typeof raw === "object") {
       prefs.mute = !!raw.mute;
       prefs.fewer = !!raw.fewer;
+      prefs.night = raw.night !== false;
     }
   } catch {
-    prefs = { mute: false, fewer: false };
+    prefs = { mute: false, fewer: false, night: true };
   }
   return { ...prefs };
 }
 
 export function savePrefs(next) {
-  prefs = { mute: !!next.mute, fewer: !!next.fewer };
+  prefs = { mute: !!next.mute, fewer: !!next.fewer, night: next.night !== false };
   localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
   return { ...prefs };
 }

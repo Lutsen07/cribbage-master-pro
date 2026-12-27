@@ -93,6 +93,10 @@ async function run(engine, name) {
   if (!/Start a new game\?/.test(confirm) || !/The current game will be lost/.test(confirm)) {
     throw new Error(name + " rematch confirm text " + confirm);
   }
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector("[data-new-game]");
+    return !!sheet && sheet.getAnimations().every((anim) => anim.playState !== "running");
+  });
   await page.click("#confirm-new");
   await page.waitForSelector("[data-act=roll]");
   const again = await page.evaluate(() => window.__landlord.getState().players.map((p) => ({ name: p.name, token: p.token, bankrupt: p.bankrupt })));

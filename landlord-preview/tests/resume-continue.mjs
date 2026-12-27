@@ -1,7 +1,6 @@
 import { webkit, chromium } from "/tmp/pw/node_modules/playwright/index.mjs";
 
 const url = process.env.LANDLORD_URL || "http://127.0.0.1:8765/landlord-preview/";
-const KEY = url.includes("/landlord-preview/") ? "landlord-preview-save-v1" : "landlord-save-v1";
 
 async function run(engine, name) {
   const browser = await engine.launch();
@@ -14,6 +13,7 @@ async function run(engine, name) {
   await page.reload({ waitUntil: "networkidle" });
   await page.click("#start");
   await page.waitForSelector("[data-act=roll]");
+  const KEY = await page.evaluate(() => window.LANDLORD_SAVE_KEY);
   await page.evaluate(() => {
     const api = window.__landlord;
     api.forceDice([1, 2]);

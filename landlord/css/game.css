@@ -168,7 +168,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   padding: 1px;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -182,12 +182,15 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
 .space .bar { height: 16%; min-height: 6px; }
 .space .nm, .space .pr {
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
   line-height: 1;
 }
 .space .nm { font-weight: 800; padding: 0; font-size: var(--space-font, 16px); }
 .space .pr { color: #3d4a40; font-size: calc(var(--space-font, 16px) - 1px); font-weight: 700; }
 .space .pr.rent, .space .pr.utility, .space .pr.mortgaged {
+  color: #1c1915;
   font-weight: 800;
   white-space: nowrap;
   font-size: 13px;
@@ -315,8 +318,8 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: hidden;
-  flex: 0 1 auto;
+  overflow: visible;
+  flex: 0 0 auto;
   min-height: 0;
 }
 .prow {
@@ -364,7 +367,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   font-size: 17px;
   font-weight: 700;
 }
-.trade-summary { margin: 0; font-size: 16px; font-weight: 700; }
+.trade-summary { margin: 0; font-size: 16px; font-weight: 700; color: #f4efe4; }
 .trade-props { display: flex; flex-wrap: wrap; gap: 8px; }
 .trade-prop {
   flex: 1 1 calc(50% - 8px);
@@ -377,7 +380,9 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   border-left: 6px solid var(--strip, #5d6d7e);
   text-align: left;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 .trade-prop.on { background: #e9c46a; }
 .sheet-sticky {
@@ -450,6 +455,17 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   min-height: 44px;
   align-items: center;
 }
+.manage-row { gap: 10px; }
+.manage-strip {
+  width: 8px;
+  align-self: stretch;
+  border-radius: 4px;
+  background: var(--strip, #5d6d7e);
+  flex: 0 0 8px;
+}
+.manage-name { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; text-align: left; }
+.manage-name small { font-size: 13px; font-weight: 700; color: #5c564c; }
+.owned-empty-sheet { font-size: 18px; font-weight: 700; }
 .tag { font-size: 12px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #efe6d4; }
 .tag.mort { background: #f1c0b8; }
 .winner { text-align: center; }
@@ -473,7 +489,7 @@ button.ghost { background: transparent; color: #f4efe4; border: 2px solid rgba(2
   .dice-total { font-size: 28px; }
   .center h2 { font-size: 22px; }
   .rules-flag { font-size: 12px; }
-  #new-game { min-height: 44px; }
+  #settings, #new-game { min-height: 44px; }
 }
 .toast {
   position: fixed;

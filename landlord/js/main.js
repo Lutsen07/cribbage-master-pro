@@ -2,11 +2,12 @@ import {
   SPACES,
   GROUPS,
   GROUP_MEMBERS,
+  PROPERTY_INDEXES,
   TOKENS,
   PLAYER_COLORS,
   RULES,
   cardById,
-} from "./data.js";
+} from "./data.js?v=polish9y";
 import {
   createGame,
   apply,
@@ -18,11 +19,17 @@ import {
   buildCheck,
   sellCheck,
   canRaiseCash,
-} from "./engine.js";
-import { tokenSvg } from "./tokens.js";
-import { landingMessage } from "./landing.js";
-import { boardTileLabel } from "./board-label.js";
-import { noticesFromLog } from "./notices.js";
+} from "./engine.js?v=polish9y";
+import { tokenSvg } from "./tokens.js?v=polish9y";
+import { landingMessage } from "./landing.js?v=polish9y";
+import { boardTileLabel } from "./board-label.js?v=polish9y";
+import { noticesFromLog } from "./notices.js?v=polish9y";
+import { migratePreview, seedHistory, recordHistory, recapGroups, historyTurns } from "./history.js?v=polish9y";
+import { die3d } from "./dice3d.js?v=polish9y";
+import { pieceHtml } from "./pieces.js?v=polish9y";
+import { loadPrefs, savePrefs, getPrefs, unlockAudio, playSound } from "./audio.js?v=polish9y";
+import { describeFx, playFx, playShort, hideShort, cancelShorts, cardFlipPending, clearFx, spawnConfetti } from "./fx.js?v=polish9y";
+import { castSvg } from "./cast.js?v=polish9y";
 
 const SAVE_KEY = window.LANDLORD_SAVE_KEY || "landlord-save-v1";
 const BACKUP_KEY = "landlord-save-backup";
@@ -45,10 +52,52 @@ let state = null;
 let setup = freshSetup();
 let tradeDraft = null;
 let moveAnim = null;
+let cardHold = false;
+let tumbleUntil = 0;
+let tumbleTimer = 0;
+let pendingMove = null;
+let pendingFrom = null;
+let pendingMoverId = null;
 let landing = null;
 let turnNotices = [];
 let toastTimer = 0;
 let cashFlash = {};
+let cashHold = {};
+let cashHoldTimer = 0;
+let recapTurnShown = 0;
+let historyOpen = false;
+let pendingFx = null;
+let streetForm = "full";
+let railForm = "full";
+
+function shownCash(player) {
+  if (!player || player.bankrupt) return "—";
+  if (cashHold[player.id] != null) return money(cashHold[player.id]);
+  return money(player.cash);
+}
+
+function holdLandingCash(before, after, kind) {
+  cashHold = {};
+  window.clearTimeout(cashHoldTimer);
+  if (!before || !after || prefs.fewer) return;
+  if (kind !== "rent" && kind !== "go" && kind !== "tax") return;
+  for (const p of after.players) {
+    const prev = before.players.find((b) => b.id === p.id);
+    if (prev && prev.cash !== p.cash) cashHold[p.id] = prev.cash;
+  }
+  if (!Object.keys(cashHold).length) return;
+  cashHoldTimer = window.setTimeout(() => {
+    cashHold = {};
+    if (state) render();
+  }, 3200);
+}
+
+window.__landlordCashTick = (playerId, value, done) => {
+  if (done) delete cashHold[playerId];
+  else cashHold[playerId] = value;
+};
+let prefs = loadPrefs();
+document.body.classList.toggle("fewer-motion", !!prefs.fewer);
 
 function freshSetup() {
   return {
@@ -63,6 +112,7 @@ function freshSetup() {
 
 function save() {
   if (!state) return;
+  migratePreview(state);
   localStorage.setItem(SAVE_KEY, serialize(state));
 }
 
@@ -75,7 +125,7 @@ function load() {
   const raw = localStorage.getItem(SAVE_KEY);
   if (!raw) return null;
   try {
-    return migrate(deserialize(raw));
+    return migratePreview(migrate(deserialize(raw)));
   } catch {
     backupRawSave(raw);
     saveNotice = "The saved game could not be loaded. A backup was kept.";
@@ -87,12 +137,51 @@ function dispatch(action) {
   try {
     const before = state;
     state = apply(state, action);
+    recordHistory(before, state, newLogLines(before, state));
+    cancelShorts();
     save();
     noteMoney(before, state);
+    pendingFx = describeFx(before, state);
+    holdLandingCash(before, state, pendingFx?.kind);
+    if (pendingFx && (pendingFx.kind === "chance" || pendingFx.kind === "chest") && !prefs.fewer) cardHold = true;
     beginMove(before, state);
+    if (action.type === "buy" && landing && before.pending?.spaceIndex != null) {
+      const sp = SPACES[before.pending.spaceIndex];
+      landing.bought = sp.price;
+      landing.space = sp.index;
+      landing.spaceName = sp.name;
+    }
+    if (!moveAnim && !tumbleTimer && !pendingMove) flushFx();
     render();
   } catch (err) {
     promptEl.textContent = err.message || "That move is not allowed.";
+  }
+}
+
+function boardFxBusy() {
+  return !!pendingFx || !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-spark, #fx-layer .fx-spark-ring, #fx-layer .fx-puff");
+}
+
+function fxLayerBusy() {
+  return !!document.querySelector("#fx-layer .fx-flip, #fx-layer .fx-deed, #fx-layer .fx-coin, #fx-layer .fx-note, #fx-layer .fx-go, #fx-layer .fx-house, #fx-layer .fx-hotel, #fx-layer .fx-stamp, #fx-layer .fx-auction, #fx-layer .fx-bars, #fx-layer .fx-spark, #fx-layer .fx-spark-ring, #fx-layer .fx-puff");
+}
+
+function flushFx() {
+  const fx = pendingFx;
+  pendingFx = null;
+  if (fx) {
+    playFx(fx, prefs.fewer);
+    if (state) render();
+    const started = performance.now();
+    const settle = () => {
+      if (!state) return;
+      if (fxLayerBusy() && performance.now() - started < 2800) {
+        window.setTimeout(settle, 50);
+        return;
+      }
+      render();
+    };
+    window.setTimeout(settle, prefs.fewer ? 0 : 60);
   }
 }
 
@@ -122,36 +211,44 @@ function renderSetup() {
   gameEl.hidden = true;
   const taken = new Set(setup.players.slice(0, setup.count).map((p) => p.token));
   setupEl.innerHTML = `
-    <div class="setup-scroll">
+    <div class="setup-scroll title-screen">
       ${PREVIEW ? `<div class="preview-label">Preview build</div>` : ""}
-      <h1>Landlord</h1>
-      ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
-      <p>Pass-and-play for 2 to 6 players on one iPad. Official rules, with one optional house rule.</p>
-      <div class="setup-row" id="count-row">
-        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n} players</button>`).join("")}
+      <h1 class="logo-shine">Landlord</h1>
+      <div class="cast-line">
+        <span class="cast-mini">${castSvg("willa", "grin")}<b>Willa</b></span>
+        <span class="cast-mini">${castSvg("ned", "smile")}<b>Ned</b></span>
+        <span class="cast-mini">${castSvg("juniper", "stern")}<b>Juniper</b></span>
       </div>
+      ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
+      <div class="setup-row count-row" id="count-row">
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" data-count="${n}" class="${setup.count === n ? "on" : ""}">${n}</button>`).join("")}
+      </div>
+      <div class="player-grid">
       ${setup.players.slice(0, setup.count).map((p, i) => `
-        <div class="player-setup">
-          <label>Name</label>
-          <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}">
-          <div class="token-picks">
-            ${TOKENS.map((t) => {
-              const mine = p.token === t.id;
-              const used = taken.has(t.id) && !mine;
-              return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
-            }).join("")}
+        <div class="player-card" style="--pc:${PLAYER_COLORS[i]}">
+          <span class="player-stripe"></span>
+          <span class="token-hero" aria-hidden="true">${tokenSvg(p.token)}</span>
+          <div class="player-card-body">
+            <input data-name="${i}" maxlength="16" value="${escapeAttr(p.name)}" aria-label="Name">
+            <div class="token-picks">
+              ${TOKENS.map((t) => {
+                const mine = p.token === t.id;
+                const used = taken.has(t.id) && !mine;
+                return `<button type="button" data-token="${i}:${t.id}" class="${mine ? "on" : ""}" ${used ? "disabled" : ""} title="${t.name}">${tokenSvg(t.id)}</button>`;
+              }).join("")}
+            </div>
           </div>
         </div>
       `).join("")}
+      </div>
       <div class="toggle">
-        <span>Free Parking pot (house rule)</span>
+        <span>Free Parking pot</span>
         <button type="button" id="pot-toggle">${setup.freeParkingPot ? "On" : "Off"}</button>
       </div>
-      <p>Off is the official rule: Free Parking does nothing. On sends taxes, bank card fees, and the $50 jail fine into a pot.</p>
-    </div>
-    <div class="setup-bar">
-      <button type="button" class="primary" id="start">Start game</button>
-      ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
+      <div class="setup-bar">
+        <button type="button" class="primary start-glow" id="start">Start game</button>
+        ${load() ? `<button type="button" id="resume">Resume saved game</button>` : ""}
+      </div>
     </div>
   `;
 }
@@ -162,6 +259,7 @@ function escapeAttr(s) {
 
 function displayPosition(player) {
   if (moveAnim && moveAnim.playerId === player.id) return moveAnim.shown;
+  if ((pendingMove || tumbleTimer) && pendingMoverId === player.id && pendingFrom != null) return pendingFrom;
   return player.position;
 }
 
@@ -204,55 +302,183 @@ function beginMove(before, after) {
     color: mover.color,
     name: mover.name,
     spaceName: SPACES[mover.position].name,
+    detail: landingMessage(after, mover.id),
+    bought: null,
   };
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce || steps.length === 0) {
     moveAnim = null;
     return;
   }
-  moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
-  const tick = () => {
-    if (!moveAnim) return;
-    moveAnim.shown = moveAnim.steps[moveAnim.index];
-    moveAnim.index += 1;
-    renderBoard();
-    fitBoard();
-    if (moveAnim.index >= moveAnim.steps.length) {
-      moveAnim = null;
-      render();
-      return;
-    }
-    moveAnim.timer = window.setTimeout(tick, 150);
+  const startMove = () => {
+    pendingFrom = null;
+    pendingMoverId = null;
+    moveAnim = { playerId: mover.id, shown: prev.position, steps, index: 0, timer: 0 };
+    const hopMs = prefs.fewer ? 70 : 440;
+    const tick = () => {
+      if (!moveAnim) return;
+      const from = moveAnim.shown;
+      moveAnim.shown = moveAnim.steps[moveAnim.index];
+      moveAnim.index += 1;
+      playSound("hop");
+      renderBoard();
+      fitTokens();
+      try { hopPiece(mover.id, from, moveAnim.shown); } catch (err) { console.warn(err); }
+      if (moveAnim.index >= moveAnim.steps.length) {
+        moveAnim.timer = window.setTimeout(() => {
+          if (!moveAnim) return;
+          moveAnim = null;
+          flushFx();
+          render();
+        }, hopMs);
+        return;
+      }
+      moveAnim.timer = window.setTimeout(tick, hopMs);
+    };
+    moveAnim.timer = window.setTimeout(tick, hopMs);
   };
-  moveAnim.timer = window.setTimeout(tick, 150);
+  const rolled = !!(after.dice && (!before.dice || before.dice.join() !== after.dice.join() || before.log.length !== after.log.length));
+  if (rolled && !reduce) {
+    pendingFrom = prev.position;
+    pendingMoverId = mover.id;
+    pendingMove = startMove;
+    window.clearTimeout(tumbleTimer);
+    tumbleTimer = window.setTimeout(() => {
+      tumbleTimer = 0;
+      const go = pendingMove;
+      pendingMove = null;
+      if (go) go();
+    }, 900);
+    return;
+  }
+  startMove();
+}
+
+function hopPiece(playerId, fromIndex, toIndex) {
+  const piece = document.querySelector(`[data-piece="${playerId}"]`);
+  const fromEl = document.querySelector(`[data-space="${fromIndex}"]`);
+  const toEl = document.querySelector(`[data-space="${toIndex}"]`);
+  const host = document.getElementById("fx-layer");
+  if (!piece || !fromEl || !toEl || !host || prefs.fewer) return;
+  piece.classList.add("hopping");
+  piece.style.opacity = "0";
+  const live = piece.getBoundingClientRect();
+  const origin = fromEl.getBoundingClientRect();
+  const dest = toEl.getBoundingClientRect();
+  const start = { x: origin.left + origin.width / 2, y: origin.top + origin.height * 0.46 };
+  const end = { x: dest.left + dest.width / 2, y: dest.top + dest.height * 0.46 };
+  const size = Math.max(54, Math.min(76, (live.width || origin.width || 42) * 1.42));
+  const ghost = document.createElement("div");
+  ghost.className = "fx-hop";
+  ghost.style.setProperty("--pc", piece.style.getPropertyValue("--pc") || "#c0392b");
+  ghost.innerHTML = piece.innerHTML;
+  ghost.querySelector(".piece-bob")?.classList.remove("hop");
+  ghost.style.width = `${size}px`;
+  ghost.style.height = `${size}px`;
+  host.appendChild(ghost);
+  const shade = document.createElement("i");
+  shade.className = "fx-hop-shadow";
+  shade.style.width = `${Math.round(size * 0.62)}px`;
+  shade.style.height = `${Math.round(size * 0.16)}px`;
+  host.appendChild(shade);
+  const midX = (start.x + end.x) / 2;
+  const lift = Math.min(118, Math.max(74, Math.hypot(end.x - start.x, end.y - start.y) * 0.88));
+  const midY = Math.max(size * 0.52 + 10, Math.min(start.y, end.y) - lift);
+  const ease = "cubic-bezier(.2,.9,.2,1)";
+  const dur = 430;
+  ghost.animate([
+    { transform: `translate(${start.x}px, ${start.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+    { transform: `translate(${midX}px, ${midY}px) translate(-50%, -50%) scale(0.9, 1.18) rotate(-8deg)`, offset: 0.46 },
+    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1.16, 0.82) rotate(0deg)`, offset: 0.86 },
+    { transform: `translate(${end.x}px, ${end.y}px) translate(-50%, -50%) scale(1) rotate(0deg)` },
+  ], { duration: dur, easing: ease, fill: "forwards" });
+  shade.animate([
+    { transform: `translate(${start.x}px, ${start.y + size * 0.38}px) translate(-50%, -50%) scale(1)`, opacity: 0.5 },
+    { transform: `translate(${midX}px, ${Math.min(start.y, end.y) + size * 0.34}px) translate(-50%, -50%) scale(0.42)`, opacity: 0.16, offset: 0.46 },
+    { transform: `translate(${end.x}px, ${end.y + size * 0.38}px) translate(-50%, -50%) scale(1.08)`, opacity: 0.46 },
+  ], { duration: dur, easing: ease, fill: "forwards" });
+  window.setTimeout(() => {
+    ghost.remove();
+    shade.remove();
+    const live = document.querySelector(`[data-piece="${playerId}"]`);
+    if (live) {
+      live.style.opacity = "";
+      live.classList.remove("hopping");
+    }
+  }, dur + 12);
 }
 
 function skipMove() {
-  if (!moveAnim) return;
+  if (tumbleTimer) {
+    window.clearTimeout(tumbleTimer);
+    tumbleTimer = 0;
+    pendingMove = null;
+    pendingFrom = null;
+    pendingMoverId = null;
+    tumbleUntil = 0;
+  }
+  document.querySelectorAll(".fx-hop, .fx-hop-shadow").forEach((node) => node.remove());
+  document.querySelectorAll(".piece.hopping").forEach((piece) => {
+    piece.style.opacity = "";
+    piece.classList.remove("hopping");
+  });
+  if (!moveAnim) {
+    flushFx();
+    render();
+    return;
+  }
   window.clearTimeout(moveAnim.timer);
   moveAnim = null;
+  flushFx();
   render();
 }
 
 function paintLandingLabel() {
   if (!landLabelEl) return;
-  if (!landing || moveAnim) {
+  if (!landing || moveAnim || pendingMove || tumbleTimer || cardHold || cardFlipPending() || state?.phase === "card") {
     landLabelEl.hidden = true;
     return;
   }
   landLabelEl.hidden = false;
-  const detail = landingMessage(state, landing.playerId);
+  if (landing.bought) {
+    landLabelEl.textContent = `Bought ${landing.spaceName} for $${landing.bought}`;
+    placeLandingLabel();
+    return;
+  }
+  const detail = landing.detail || "";
   landLabelEl.textContent = detail
     ? `${landing.name} landed on ${landing.spaceName}. ${detail}`
     : `${landing.name} landed on ${landing.spaceName}`;
+  placeLandingLabel();
+}
+
+function placeLandingLabel() {
+  if (!landLabelEl || landLabelEl.hidden || !promptEl) return;
+  const prompt = promptEl.getBoundingClientRect();
+  const ui = document.getElementById("center-ui")?.getBoundingClientRect();
+  const bottom = Math.max(8, Math.round(window.innerHeight - prompt.top + 8));
+  landLabelEl.style.bottom = `${bottom}px`;
+  const leftCol = document.querySelector(".plaza-left")?.getBoundingClientRect();
+  if (ui) {
+    landLabelEl.style.left = `${Math.round((leftCol?.left || ui.left) + 2)}px`;
+    landLabelEl.style.transform = "none";
+    landLabelEl.style.maxWidth = `${Math.round((leftCol?.width || ui.width * 0.42))}px`;
+  }
+  const sheet = !overlayEl.hidden ? overlayEl.querySelector(".sheet") : null;
+  if (sheet) {
+    const sr = sheet.getBoundingClientRect();
+    const br = landLabelEl.getBoundingClientRect();
+    if (br.top < sr.bottom + 4 && br.bottom > sr.top) {
+      const top = Math.min(sr.bottom + 6, prompt.top - br.height - 6);
+      landLabelEl.style.bottom = `${Math.max(8, Math.round(window.innerHeight - top - br.height))}px`;
+    }
+  }
 }
 
 function showToast(text) {
-  if (!toastEl || !text) return;
-  toastEl.hidden = false;
-  toastEl.textContent = text;
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => { toastEl.hidden = true; }, 3000);
+  // One transient banner is the landing label. The ticker keeps the log.
+  if (toastEl) toastEl.hidden = true;
+  void text;
 }
 
 function newLogLines(before, after) {
@@ -292,31 +518,575 @@ function syncAppHeight() {
 
 function fitBoard() {
   if (!state || gameEl.hidden) return;
-  const stage = boardEl.parentElement.parentElement;
-  const styles = getComputedStyle(stage);
-  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-  const gap = parseFloat(styles.columnGap || styles.gap) || 0;
-  const availH = stage.clientHeight - padY;
-  const availW = stage.clientWidth - padX - gap - 260;
-  const size = Math.max(0, Math.floor(Math.min(availH, availW)));
-  boardEl.style.width = `${size}px`;
-  boardEl.style.height = `${size}px`;
-  const font = Math.max(16, Math.min(16, Math.round(size / 46)));
-  boardEl.style.setProperty("--space-font", `${font}px`);
+  boardEl.style.width = "100%";
+  boardEl.style.height = "100%";
+  boardEl.style.setProperty("--space-font", "16px");
+  const ui = document.getElementById("center-ui");
+  const board = boardEl.getBoundingClientRect();
+  const side = boardEl.querySelector("[data-space='11']")?.getBoundingClientRect();
+  const top = boardEl.querySelector("[data-space='21']")?.getBoundingClientRect();
+  if (ui && side && top) {
+    ui.style.width = `${Math.max(0, Math.floor(board.width - side.width * 2))}px`;
+    ui.style.height = `${Math.max(0, Math.floor(board.height - top.height * 2))}px`;
+  }
+  fitTokens();
+  fitBoardNames();
+  fitSpaceText();
   fitRentLabels();
+  fitTokens();
+  clampSpaceText();
+  for (const space of boardEl.querySelectorAll('.space[data-side="top"]:not([data-kind="street"])')) dropTopRowPrice(space);
+  placeCityPlate();
+  refreshOwnedNames();
+}
+
+function placeCityPlate() {
+  const plate = boardEl.querySelector(".city-plate");
+  const center = boardEl.querySelector(".center");
+  if (!plate || !center) return;
+  const cr = center.getBoundingClientRect();
+  const dice = document.querySelector(".dice-tray")?.getBoundingClientRect();
+  const prompt = document.getElementById("prompt")?.getBoundingClientRect();
+  const topLimit = (dice ? dice.bottom : cr.top + cr.height * 0.42) + 8;
+  const botLimit = (prompt ? prompt.top : cr.bottom - 10) - 6;
+  const avail = Math.max(72, botLimit - topLimit);
+  plate.style.width = `${Math.round(cr.width * 0.5)}px`;
+  plate.style.maxHeight = `${Math.floor(avail)}px`;
+  plate.style.bottom = `${Math.max(8, Math.round(cr.bottom - botLimit))}px`;
+}
+
+function nameFits(nm) {
+  const limit = nm.clientWidth || 40;
+  if (nm.scrollWidth > nm.clientWidth + 0.5) return false;
+  return [...nm.querySelectorAll(".nw")].every((word) => word.getBoundingClientRect().width <= limit + 0.5);
+}
+
+function shrinkNameToFit(nm) {
+  nm.style.letterSpacing = "";
+  let size = 16;
+  nm.style.fontSize = "16px";
+  let guard = 0;
+  while (guard++ < 20 && !nameFits(nm) && size > 12) {
+    size -= 0.5;
+    nm.style.fontSize = `${size}px`;
+  }
+  if (!nameFits(nm)) {
+    let tracking = -0.02;
+    while (tracking >= -0.08 && !nameFits(nm)) {
+      nm.style.letterSpacing = `${tracking}em`;
+      tracking -= 0.02;
+    }
+  }
+}
+
+function fitBoardNames() {
+  const rails = [...boardEl.querySelectorAll('.space[data-kind="railroad"]')];
+  railForm = "full";
+  for (const space of rails) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.style.letterSpacing = "";
+    nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, "full"));
+    nm.style.fontSize = "16px";
+    if (!nameFits(nm)) {
+      shrinkNameToFit(nm);
+      if (!nameFits(nm)) railForm = "rr";
+    }
+  }
+  for (const space of rails) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.innerHTML = spaceNameHtml(railroadDisplayName(sp, railForm));
+    shrinkNameToFit(nm);
+  }
+  const streets = [...boardEl.querySelectorAll('.space[data-kind="street"]')];
+  streetForm = "full";
+  for (const space of streets) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.style.letterSpacing = "";
+    nm.style.fontSize = "16px";
+    nm.innerHTML = spaceNameHtml(sp.name);
+    if (!nameFits(nm)) streetForm = "bare";
+  }
+  for (const space of streets) {
+    const nm = space.querySelector(".nm");
+    const sp = SPACES[Number(space.dataset.space)];
+    if (!nm || !sp) continue;
+    nm.innerHTML = spaceNameHtml(streetForm === "bare" ? streetBareName(sp.name) : sp.name);
+    shrinkNameToFit(nm);
+  }
+  for (const space of boardEl.querySelectorAll(".space.corner")) {
+    const nm = space.querySelector(".nm");
+    if (nm) shrinkNameToFit(nm);
+  }
+}
+
+function refreshOwnedNames() {
+  for (const btn of document.querySelectorAll(".mini-deed[data-space-jump]")) {
+    const sp = SPACES[Number(btn.dataset.spaceJump)];
+    const label = btn.querySelector("b");
+    if (sp && label) label.innerHTML = spaceNameHtml(uiName(sp));
+  }
+  fitWholeWords();
+}
+
+function fitWholeWords() {
+  const nodes = [
+    ...document.querySelectorAll(".mini-deed b, .hold-item > span:first-child, .manage-name, .trade-prop, .pay-log li"),
+  ];
+  for (const el of nodes) {
+    el.style.letterSpacing = "";
+    let size = parseFloat(getComputedStyle(el).fontSize) || 13;
+    const max = size;
+    el.style.fontSize = `${max}px`;
+    let guard = 0;
+    while (guard++ < 16 && !wholeWordsFit(el) && size > 10) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+function wholeWordsFit(el) {
+  const words = [...el.querySelectorAll(".nw")];
+  if (!words.length) return el.scrollWidth <= el.clientWidth + 0.5;
+  const limit = el.clientWidth || 40;
+  return words.every((word) => word.getBoundingClientRect().width <= limit + 0.5);
+}
+
+function tokenSizeFor() {
+  return 24;
+}
+
+function spaceSide(index) {
+  if (index >= 1 && index <= 9) return "bottom";
+  if (index >= 11 && index <= 19) return "left";
+  if (index >= 21 && index <= 29) return "top";
+  if (index >= 31 && index <= 39) return "right";
+  return "corner";
+}
+
+function fitTokens() {
+  for (const space of boardEl.querySelectorAll(".space")) {
+    const pieces = [...space.querySelectorAll(".piece")];
+    const box = space.getBoundingClientRect();
+    const copy = space.querySelector(".corner-copy");
+    const labels = [...space.querySelectorAll(".nm, .pr, .glyph, .houses, .bar")];
+    if (copy) {
+      copy.style.position = "";
+      copy.style.left = "";
+      copy.style.right = "";
+      copy.style.top = "";
+      copy.style.bottom = "";
+      copy.style.width = "";
+      copy.style.height = "";
+    }
+    for (const label of labels) {
+      label.style.position = "";
+      label.style.left = "";
+      label.style.right = "";
+      label.style.bottom = "";
+      label.style.width = "";
+      label.style.maxWidth = "";
+    }
+    for (const piece of pieces) {
+      piece.style.position = "absolute";
+      piece.style.margin = "0";
+      piece.style.zIndex = "8";
+      piece.style.pointerEvents = "none";
+    }
+    if (!pieces.length) {
+      dropTopRowPrice(space);
+      continue;
+    }
+    if (space.dataset.kind === "jail") {
+      placeJailTokens(space, box);
+      continue;
+    }
+    const n = pieces.length;
+    let size = tokenSizeFor();
+    if (space.classList.contains("corner")) {
+      placeCornerTokens(space, box, pieces, copy);
+      continue;
+    }
+    const side = space.dataset.side || spaceSide(Number(space.dataset.space));
+    placeStripTokens(space, box, pieces, side, size);
+  }
+}
+
+function clampInside(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function placeStripTokens(space, box, pieces, side, size) {
+  const n = pieces.length;
+  const inset = 2;
+  const along = side === "left" || side === "right" ? box.height : box.width;
+  const step = n > 1 ? Math.min(size * 0.5, Math.max(7, (along - size - inset * 2) / (n - 1))) : 0;
+  const cluster = size + step * (n - 1);
+  pieces.forEach((piece, i) => {
+    piece.style.width = `${size}px`;
+    piece.style.height = `${size}px`;
+    piece.style.transform = "";
+    let left = inset;
+    let top = inset;
+    if (side === "bottom") {
+      left = (box.width - cluster) / 2 + i * step;
+      top = inset;
+    } else if (side === "top") {
+      left = space.dataset.kind === "street"
+        ? (box.width - cluster) / 2 + i * step
+        : box.width - size - inset - i * step;
+      top = box.height - size - inset;
+    } else if (side === "left") {
+      left = box.width - size - inset;
+      top = (box.height - cluster) / 2 + i * step;
+    } else {
+      left = inset;
+      top = (box.height - cluster) / 2 + i * step;
+    }
+    piece.style.left = `${clampInside(left, inset, box.width - size - inset)}px`;
+    piece.style.top = `${clampInside(top, inset, box.height - size - inset)}px`;
+  });
+  if (space.dataset.kind !== "street") {
+    liftTopRowPrice(space, box, size, inset);
+    parkTokensClearOfText(space, box, pieces, side, size);
+    dropTopRowPrice(space);
+  }
+}
+
+function spaceTextRects(space) {
+  const rects = [];
+  const walker = document.createTreeWalker(space, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    if (node.textContent.trim() && !node.parentElement?.closest(".piece")) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.width > 0.5 && r.height > 0.5) rects.push(r);
+      }
+    }
+    node = walker.nextNode();
+  }
+  return rects;
+}
+
+function rectsOverlap(a, b, pad = 1) {
+  return a.left < b.right - pad && a.right > b.left + pad && a.top < b.bottom - pad && a.bottom > b.top + pad;
+}
+
+function dropTopRowPrice(space) {
+  if (space.dataset.side !== "top" || space.dataset.kind === "street") return;
+  const price = space.querySelector(".pr");
+  if (!price || !price.textContent.trim()) return;
+  price.style.marginTop = "";
+  const box = space.getBoundingClientRect();
+  const priceBox = price.getBoundingClientRect();
+  const token = space.querySelector(".piece");
+  const floor = token ? token.getBoundingClientRect().top - 4 : box.bottom - 4;
+  const gap = floor - priceBox.bottom;
+  if (gap > 1 || gap < 0) price.style.marginTop = `${gap < 0 ? Math.floor(gap) : Math.round(gap)}px`;
+}
+
+function liftTopRowPrice(space, box, size, inset) {
+  if (space.dataset.side !== "top") return;
+  const price = space.querySelector(".pr");
+  const glyph = space.querySelector(".glyph");
+  const nm = space.querySelector(".nm");
+  if (!price || !price.textContent.trim()) return;
+  price.style.fontSize = "12px";
+  price.style.lineHeight = "1";
+  price.style.marginTop = "";
+  const tokenTop = box.height - size - inset;
+  const tooClose = () => price.getBoundingClientRect().bottom > space.getBoundingClientRect().top + tokenTop - 4;
+  if (!tooClose()) return;
+  if (nm) {
+    nm.style.whiteSpace = "nowrap";
+    nm.style.fontSize = "12px";
+    nm.style.letterSpacing = "-0.04em";
+    if (nm.scrollWidth > nm.clientWidth + 0.5) {
+      nm.style.whiteSpace = "normal";
+      nm.style.letterSpacing = "";
+    }
+  }
+  let guard = 0;
+  while (guard++ < 6 && tooClose() && glyph && glyph.getBoundingClientRect().height > 14) {
+    const g = glyph.getBoundingClientRect();
+    glyph.style.width = `${Math.max(14, g.width - 2)}px`;
+    glyph.style.height = `${Math.max(14, g.height - 2)}px`;
+  }
+}
+
+function topRowTokenTop(space, box, size, inset) {
+  return box.height - size - inset;
+}
+
+function parkTokensClearOfText(space, box, pieces, side, size) {
+  const texts = spaceTextRects(space);
+  if (!texts.length) return;
+  const hits = () => pieces.some((piece) => texts.some((text) => rectsOverlap(piece.getBoundingClientRect(), text)));
+  if (!hits()) return;
+  const inset = 2;
+  const n = pieces.length;
+  const along = side === "left" || side === "right" ? box.height : box.width;
+  const step = n > 1 ? Math.min(size * 0.5, Math.max(7, (along - size - inset * 2) / (n - 1))) : 0;
+  const cluster = size + step * (n - 1);
+  const starts = side === "left" || side === "right"
+    ? [inset, Math.max(inset, (box.height - cluster) / 2), Math.max(inset, box.height - cluster - inset)]
+    : [inset, Math.max(inset, (box.width - cluster) / 2), Math.max(inset, box.width - cluster - inset)];
+  for (const start of starts) {
+    pieces.forEach((piece, i) => {
+      if (side === "bottom") {
+        piece.style.left = `${clampInside(start + i * step, inset, box.width - size - inset)}px`;
+        piece.style.top = `${inset}px`;
+      } else if (side === "top") {
+        const rightAligned = space.dataset.kind !== "street";
+        piece.style.left = `${clampInside(rightAligned ? box.width - size - inset - i * step : start + i * step, inset, box.width - size - inset)}px`;
+        piece.style.top = `${topRowTokenTop(space, box, size, inset)}px`;
+      } else if (side === "left") {
+        piece.style.left = `${box.width - size - inset}px`;
+        piece.style.top = `${clampInside(start + i * step, inset, box.height - size - inset)}px`;
+      } else {
+        piece.style.left = `${inset}px`;
+        piece.style.top = `${clampInside(start + i * step, inset, box.height - size - inset)}px`;
+      }
+    });
+    if (!hits()) return;
+  }
+}
+
+function cornerTextHitsToken(space, pieces) {
+  const copy = space.querySelector(".corner-copy");
+  if (!copy) return false;
+  const texts = spaceTextRects(copy);
+  return pieces.some((piece) => texts.some((text) => rectsOverlap(piece.getBoundingClientRect(), text, 0.5)));
+}
+
+function clearCornerLabel(space, copy, pieces) {
+  const glyph = copy.querySelector(".glyph");
+  let guard = 0;
+  while (guard++ < 6 && cornerTextHitsToken(space, pieces) && glyph) {
+    const g = glyph.getBoundingClientRect();
+    if (g.height <= 14) break;
+    glyph.style.width = `${Math.max(14, g.width - 2)}px`;
+    glyph.style.height = `${Math.max(14, g.height - 2)}px`;
+  }
+}
+
+function placeCornerTokens(space, box, pieces, copy) {
+  const n = pieces.length;
+  const size = tokenSizeFor();
+  const inset = 2;
+  if (copy) {
+    copy.style.position = "absolute";
+    copy.style.left = "2px";
+    copy.style.right = "2px";
+    copy.style.top = "2px";
+    copy.style.bottom = "2px";
+    copy.style.width = "auto";
+    copy.style.height = "auto";
+    copy.style.justifyContent = "flex-start";
+    copy.style.paddingBottom = `${size + 4}px`;
+    const glyph = copy.querySelector(".glyph");
+    if (glyph) {
+      glyph.style.width = "20px";
+      glyph.style.height = "20px";
+    }
+    for (const label of copy.querySelectorAll(".nm, .pr")) label.style.fontSize = "12px";
+    clearCornerLabel(space, copy, pieces);
+  }
+  const step = n > 1 ? Math.min(12, Math.max(7, (box.width - size - inset * 2) / Math.max(1, n - 1))) : 0;
+  pieces.forEach((piece, i) => {
+    piece.style.width = `${size}px`;
+    piece.style.height = `${size}px`;
+    piece.style.transform = "";
+    const left = box.width - size - inset - i * step;
+    const top = box.height - size - inset;
+    piece.style.left = `${clampInside(left, inset, box.width - size - inset)}px`;
+    piece.style.top = `${clampInside(top, inset, box.height - size - inset)}px`;
+  });
+}
+
+function placeJailTokens(space, box) {
+  const size = tokenSizeFor();
+  const zones = [
+    { pieces: [...space.querySelectorAll('[data-zone="jail"] .piece')], host: space.querySelector(".jail-box") },
+    { pieces: [...space.querySelectorAll('[data-zone="visit"] .piece')], host: space.querySelector(".jail-strip") },
+  ];
+  for (const zone of zones) {
+    if (!zone.host || !zone.pieces.length) continue;
+    const hr = zone.host.getBoundingClientRect();
+    const sr = space.getBoundingClientRect();
+    const visit = zone.host.classList.contains("jail-strip");
+    zone.pieces.forEach((piece, i) => {
+      piece.style.position = "absolute";
+      piece.style.width = `${size}px`;
+      piece.style.height = `${size}px`;
+      const left = visit
+        ? Math.min(sr.width - size - 2, hr.left - sr.left + hr.width - size - 2 - i * 10)
+        : Math.min(sr.width - size - 2, Math.max(2, hr.left - sr.left + 3 + i * Math.max(8, size * 0.42)));
+      const top = Math.min(sr.height - size - 1, Math.max(1, hr.top - sr.top + Math.max(1, (hr.height - size) / 2)));
+      piece.style.left = `${left}px`;
+      piece.style.top = `${top}px`;
+      piece.style.zIndex = "5";
+    });
+  }
+}
+
+function clampSpaceText() {
+  for (const space of boardEl.querySelectorAll(".space")) {
+    const sr = space.getBoundingClientRect();
+    const cs = getComputedStyle(space);
+    const inset = {
+      left: sr.left + (parseFloat(cs.paddingLeft) || 0) + 1,
+      right: sr.right - (parseFloat(cs.paddingRight) || 0) - 1,
+      top: sr.top + (parseFloat(cs.paddingTop) || 0) + 1,
+      bottom: sr.bottom - (parseFloat(cs.paddingBottom) || 0) - 1,
+    };
+    const nodes = [...space.querySelectorAll(".nm, .pr, .corner-copy")].filter((el) => !el.classList.contains("rent") && !el.classList.contains("utility") && !el.classList.contains("mortgaged"));
+    let guard = 0;
+    while (guard++ < 16) {
+      let overflow = false;
+      for (const el of nodes) {
+        const er = el.getBoundingClientRect();
+        if (er.width > 0.5 && er.height > 0.5 && (er.left < inset.left || er.right > inset.right || er.top < inset.top || er.bottom > inset.bottom)) overflow = true;
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          if (node.textContent.trim()) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const r of range.getClientRects()) {
+              if (r.width < 0.5 || r.height < 0.5) continue;
+              if (r.left < inset.left || r.right > inset.right || r.top < inset.top || r.bottom > inset.bottom) overflow = true;
+            }
+          }
+          node = walker.nextNode();
+        }
+      }
+      if (!overflow) break;
+      for (const el of nodes) {
+        const size = parseFloat(getComputedStyle(el).fontSize) || 12;
+        el.style.fontSize = `${Math.max(12, size - 0.5)}px`;
+      }
+    }
+    const price = space.querySelector(".pr");
+    const nm = space.querySelector(".nm");
+    const glyph = space.querySelector(".glyph");
+    let clear = 0;
+    while (price && nm && clear++ < 12) {
+      const pr = price.getBoundingClientRect();
+      if (pr.bottom <= inset.bottom && pr.top >= inset.top) break;
+      const size = parseFloat(getComputedStyle(nm).fontSize) || 12;
+      if (size > 12) nm.style.fontSize = `${size - 0.5}px`;
+      else if (glyph) {
+        const g = glyph.getBoundingClientRect();
+        if (g.height <= 20) break;
+        glyph.style.width = `${Math.max(20, g.width - 2)}px`;
+        glyph.style.height = `${Math.max(20, g.height - 2)}px`;
+      } else break;
+    }
+  }
+}
+
+function streetBareName(name) {
+  if (name === "Marvin Gardens") return name;
+  return name.replace(/ (Avenue|Place)$/, "");
+}
+
+function railroadDisplayName(sp, form) {
+  if (form === "rr") {
+    if (sp.name === "Reading Railroad") return "Reading RR";
+    if (sp.name === "Pennsylvania Railroad") return "Pennsylvania RR";
+    if (sp.name === "B. & O. Railroad") return "B&O RR";
+    return "Short Line RR";
+  }
+  return sp.name;
+}
+
+function uiName(sp) {
+  if (!sp) return "";
+  if (sp.type === "railroad") return railroadDisplayName(sp, railForm);
+  if (sp.type === "street") return streetForm === "bare" ? streetBareName(sp.name) : sp.name;
+  return sp.name;
+}
+
+function boardDisplayName(sp) {
+  return uiName(sp);
+}
+
+function spaceNameHtml(name) {
+  return name.split(/\s+/).filter(Boolean).map((word) => `<span class="nw">${escapeAttr(word)}</span>`).join(" ");
+}
+
+function spaceGlyph(sp) {
+  const common = `class="glyph" viewBox="0 0 32 32" aria-hidden="true"`;
+  if (sp.type === "railroad") return `<svg ${common}><rect x="6" y="8" width="20" height="12" rx="2" fill="#2c3e50"/><rect x="9" y="11" width="6" height="5" fill="#f4efe4"/><rect x="17" y="11" width="6" height="5" fill="#f4efe4"/><circle cx="11" cy="23" r="3" fill="#1c1915"/><circle cx="21" cy="23" r="3" fill="#1c1915"/></svg>`;
+  if (sp.type === "utility" && sp.index === 12) return `<svg ${common}><path d="M18 3L8 18h7l-1 11 12-17h-7z" fill="#c9a227"/></svg>`;
+  if (sp.type === "utility") return `<svg ${common}><path d="M16 4c6 8 8 12 8 16a8 8 0 1 1-16 0c0-4 2-8 8-16z" fill="#3d7ea6"/></svg>`;
+  if (sp.type === "chance") return `<svg ${common}><circle cx="16" cy="16" r="12" fill="#c0392b"/><text x="16" y="21" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">?</text></svg>`;
+  if (sp.type === "chest") return `<svg ${common}><rect x="5" y="12" width="22" height="14" rx="2" fill="#8a5a2b"/><rect x="5" y="8" width="22" height="6" rx="2" fill="#c9a227"/><rect x="14" y="15" width="4" height="6" fill="#f4efe4"/></svg>`;
+  if (sp.type === "tax") return `<svg ${common}><rect x="8" y="4" width="16" height="24" rx="2" fill="#f4efe4" stroke="#1c1915"/><path d="M12 12h8M12 17h8M12 22h5" stroke="#1c1915" stroke-width="1.6"/></svg>`;
+  if (sp.type === "go") return `<svg ${common}><circle cx="16" cy="16" r="13" fill="#e7f6d8"/><path d="M6 16h12" stroke="#1e8449" stroke-width="3.2" stroke-linecap="round"/><path d="M16 8l10 8-10 8z" fill="#1e8449"/></svg>`;
+  if (sp.type === "jail") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="3" fill="#efe6d4" stroke="#1c1915" stroke-width="1.8"/><path d="M11 5v22M16 5v22M21 5v22M5 12h22M5 20h22" stroke="#1c1915" stroke-width="1.5"/></svg>`;
+  if (sp.type === "parking") return `<svg ${common}><rect x="5" y="5" width="22" height="22" rx="5" fill="#1f6feb"/><path d="M12 23V9h6a4 4 0 0 1 0 8h-6" fill="none" stroke="#fff" stroke-width="2.2"/></svg>`;
+  if (sp.type === "gotojail") return `<svg ${common}><rect x="6" y="7" width="20" height="18" rx="2" fill="#f8d7d2" stroke="#9b2226" stroke-width="1.8"/><path d="M11 7v18M16 7v18M21 7v18" stroke="#9b2226" stroke-width="1.5"/><path d="M8 16h16" stroke="#9b2226" stroke-width="1.5"/></svg>`;
+  return "";
+}
+
+function buildingMarks(houses) {
+  if (houses === 5) return `<span class="hotel" title="Hotel"><i></i></span>`;
+  return Array.from({ length: houses }, () => `<span class="house" title="House"><i></i></span>`).join("");
+}
+
+function fitNonStreetName(nm) {
+  nm.style.letterSpacing = "";
+  nm.style.whiteSpace = "nowrap";
+  let size = 16;
+  nm.style.fontSize = "16px";
+  let guard = 0;
+  while (guard++ < 12 && nm.scrollWidth > nm.clientWidth + 0.5 && size > 12) {
+    size -= 0.5;
+    nm.style.fontSize = `${size}px`;
+  }
+  if (nm.scrollWidth <= nm.clientWidth + 0.5) return;
+  nm.style.whiteSpace = "normal";
+  shrinkNameToFit(nm);
+}
+
+function fitSpaceText() {
+  for (const nm of boardEl.querySelectorAll(".nm")) shrinkNameToFit(nm);
+  for (const space of boardEl.querySelectorAll('.space:not(.corner):not([data-kind="street"])')) {
+    const nm = space.querySelector(".nm");
+    if (nm) fitNonStreetName(nm);
+  }
+  for (const pr of boardEl.querySelectorAll(".corner-copy .pr")) {
+    pr.style.fontSize = "16px";
+    const words = [...pr.querySelectorAll(".nw")];
+    if (!words.length) continue;
+    let size = 16;
+    let guard = 0;
+    const limit = pr.clientWidth || pr.parentElement?.clientWidth || 40;
+    while (guard++ < 28 && words.some((word) => word.getBoundingClientRect().width > limit + 0.5)) {
+      if (size <= 12) break;
+      size -= 0.5;
+      pr.style.fontSize = `${size}px`;
+    }
+  }
 }
 
 function fitRentLabels() {
   for (const el of boardEl.querySelectorAll(".pr.rent, .pr.utility, .pr.mortgaged")) {
     el.style.transform = "";
-    const need = el.scrollWidth;
-    const have = el.clientWidth;
-    if (need > have + 1 && have > 0) {
-      const scale = Math.max(0.7, have / need);
-      el.style.transform = `scaleX(${scale})`;
-      el.style.transformOrigin = "center center";
-    }
+    el.style.transformOrigin = "";
+    el.style.fontSize = "13px";
+    el.style.color = "#1c1915";
+    el.style.fontWeight = "800";
   }
 }
 
@@ -330,31 +1100,102 @@ function renderBoard() {
     const group = sp.group ? GROUPS[sp.group] : null;
     const here = state.players.filter((p) => !p.bankrupt && displayPosition(p) === i);
     const houses = prop?.houses || 0;
-    let marks = "";
-    if (houses === 5) marks = `<span class="hotel"></span>`;
-    else marks = Array.from({ length: houses }, () => `<span class="house"></span>`).join("");
+    const marks = buildingMarks(houses);
     const tile = boardTileLabel(state, i);
     const tileStyle = tile.color ? ` style="color:${tile.color}"` : "";
-    cells.push(`
-      <button type="button" class="space ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
-        ${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
-        <span class="nm">${sp.shortName}</span>
+    const corner = sp.type === "go" || sp.type === "jail" || sp.type === "parking" || sp.type === "gotojail";
+    const tokens = here.map((p) => pieceHtml(p, !!(moveAnim && moveAnim.playerId === p.id), p.id === current().id)).join("");
+    let face = "";
+    if (sp.type === "go") {
+      face = `<span class="corner-copy"><svg class="glyph big" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16h16" stroke="#1e8449" stroke-width="4"/><path d="M16 6l12 10L16 26z" fill="#1e8449"/></svg><span class="nm">${spaceNameHtml("GO")}</span><span class="pr"><span class="nw">Collect</span> <span class="nw">$200</span></span></span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+    } else if (sp.type === "jail") {
+      const jailed = here.filter((p) => p.inJail);
+      const visiting = here.filter((p) => !p.inJail);
+      face = `<span class="jail-layout"><span class="jail-box"><span class="jail-in-label">In Jail</span><span class="tokens" data-zone="jail" data-count="${jailed.length}">${jailed.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span><span class="jail-strip"><span class="jail-visit-label">Just Visiting</span><span class="tokens" data-zone="visit" data-count="${visiting.length}">${visiting.map((p) => pieceHtml(p, false, p.id === current().id)).join("")}</span></span></span>`;
+    } else if (corner) {
+      face = `<span class="corner-copy">${spaceGlyph(sp)}<span class="nm">${spaceNameHtml(sp.name)}</span>${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr"><span class="nw">Pot</span> <span class="nw">${money(state.pot)}</span></span>` : ""}</span><span class="tokens" data-count="${here.length}">${tokens}</span>`;
+    } else {
+      face = `${group && sp.type === "street" ? `<span class="bar" style="background:${group.color}"></span>` : ""}
+        ${spaceGlyph(sp)}
+        <span class="nm">${spaceNameHtml(boardDisplayName(sp))}</span>
         ${tile.text ? `<span class="pr ${tile.kind}"${tileStyle}>${tile.text}</span>` : ""}
-        ${i === RULES.freeParkingIndex && state.settings.freeParkingPot ? `<span class="pr">Pot ${money(state.pot)}</span>` : ""}
         <span class="houses">${marks}</span>
-        <span class="tokens" data-count="${here.length}">${here.map((p) => `<span class="tok" style="background:${p.color};border-color:${p.color}">${tokenSvg(p.token)}</span>`).join("")}</span>
-        <span class="own" style="border-color:${owner ? owner.color : "transparent"}"></span>
+        <span class="tokens" data-count="${here.length}">${tokens}</span>`;
+    }
+    cells.push(`
+      <button type="button" class="space ${corner ? "corner" : ""} ${prop?.mortgaged ? "mortgaged" : ""} ${landing && landing.space === i ? "landed" : ""}" data-space="${i}" data-kind="${sp.type}" data-side="${spaceSide(i)}" style="grid-column:${pos.col};grid-row:${pos.row};${landing && landing.space === i ? `--land:${landing.color}` : ""}">
+        ${face}
+        ${owner ? `<span class="own flag" style="--own:${owner.color}"></span>` : `<span class="own"></span>`}
       </button>
     `);
   }
   boardEl.innerHTML = cells.join("") + `
     <div class="center">
+      <div class="city-plate" aria-hidden="true">
+        <svg viewBox="0 0 360 200" role="presentation">
+          <rect x="0" y="0" width="360" height="200" rx="18" fill="#7eb6d9"/>
+          <circle cx="292" cy="38" r="18" fill="#f4d27a"/>
+          <ellipse cx="70" cy="42" rx="28" ry="12" fill="#eef6fb"/>
+          <ellipse cx="92" cy="42" rx="18" ry="10" fill="#eef6fb"/>
+          <rect x="18" y="118" width="52" height="46" rx="3" fill="#f3e0c4"/>
+          <path d="M14 118 L44 92 L74 118" fill="#c45c3e"/>
+          <rect x="28" y="130" width="12" height="14" fill="#7eb6d9"/>
+          <rect x="48" y="130" width="12" height="14" fill="#7eb6d9"/>
+          <rect x="78" y="86" width="70" height="78" rx="3" fill="#efe2c8"/>
+          <path d="M72 86 L113 52 L154 86" fill="#8c3f2c"/>
+          <rect x="90" y="100" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="122" y="100" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="90" y="126" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="122" y="126" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="104" y="146" width="18" height="18" fill="#6b3a2a"/>
+          <rect x="168" y="48" width="78" height="116" rx="4" fill="#d9c09a"/>
+          <rect x="168" y="36" width="78" height="16" rx="3" fill="#9b2226"/>
+          <rect x="198" y="22" width="18" height="16" fill="#9b2226"/>
+          <rect x="180" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="60" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="180" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="84" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="180" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="202" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="224" y="108" width="14" height="14" fill="#f7f1e6"/>
+          <rect x="196" y="136" width="22" height="28" fill="#5c3a1e"/>
+          <rect x="258" y="100" width="58" height="64" rx="3" fill="#f0d7b0"/>
+          <path d="M252 100 L287 74 L322 100" fill="#b5523a"/>
+          <rect x="270" y="114" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="292" y="114" width="14" height="16" fill="#6aa0c4"/>
+          <rect x="86" y="148" width="8" height="18" fill="#6b4a28"/>
+          <circle cx="90" cy="140" r="16" fill="#2f7d4a"/>
+          <rect x="318" y="146" width="8" height="20" fill="#6b4a28"/>
+          <circle cx="322" cy="136" r="18" fill="#3d8f55"/>
+          <rect x="0" y="164" width="360" height="36" fill="#5d6a58"/>
+          <rect x="0" y="176" width="360" height="16" fill="#4a463c"/>
+          <rect x="20" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="70" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="120" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="170" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="220" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="270" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+          <rect x="320" y="182" width="28" height="4" rx="2" fill="#e9c46a"/>
+        </svg>
+      </div>
       <h2>LANDLORD</h2>
-      ${diceHtml()}
-      <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : "Free Parking pays nothing"}</p>
-      <p>Bank houses ${state.housesLeft} · hotels ${state.hotelsLeft}</p>
+      <p>${state.settings.freeParkingPot ? `Free Parking pot ${money(state.pot)}` : ""}</p>
     </div>
   `;
+  renderDice();
+}
+
+function renderDice() {
+  const mount = document.getElementById("dice-mount");
+  if (!mount) return;
+  if (performance.now() < tumbleUntil && mount.querySelector("#dice-stage")) {
+    const readout = document.getElementById("dice-readout");
+    if (readout) readout.textContent = state.dice ? rollCaption() : diceIdlePrompt();
+    return;
+  }
+  mount.innerHTML = diceHtml();
   maybeAnimateDice();
 }
 
@@ -368,10 +1209,20 @@ const PIP_MAP = {
 };
 
 function dieFace(value) {
-  const on = new Set(PIP_MAP[value] || []);
-  let cells = "";
-  for (let i = 0; i < 9; i++) cells += `<span class="pip ${on.has(i) ? "on" : ""}"></span>`;
-  return `<div class="die" data-value="${value}" aria-label="Die showing ${value}">${cells}</div>`;
+  return die3d(value);
+}
+
+function canTapDice() {
+  return !!state && (state.phase === "roll" || state.phase === "jail" || state.phase === "utilityRoll");
+}
+
+function diceIdlePrompt() {
+  if (canTapDice()) return "Tap the dice to roll";
+  if (state?.phase === "trade") return "Finish the trade first";
+  if (state?.phase === "auction") return "Auction in progress";
+  if (state?.phase === "buy") return "Buy or auction this space";
+  if (state?.phase === "card") return "Finish the card first";
+  return "Dice wait for the next roll";
 }
 
 function rollCaption() {
@@ -389,11 +1240,11 @@ function diceHtml() {
   const idle = state.dice ? "" : " idle";
   const total = state.dice ? a + b : "";
   return `<div class="dice-stage${idle}" id="dice-stage">
-    <div class="dice-row">
+    <div class="dice-tray" id="dice-roll" role="button" tabindex="0" aria-label="Roll the dice">
       <div class="dice-pair">${dieFace(a)}${dieFace(b)}</div>
-      <div class="dice-total" id="dice-total">${total}</div>
+      ${state.dice ? `<div class="dice-total" id="dice-total">${total}</div>` : ""}
     </div>
-    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : "Waiting for a roll"}</p>
+    <p class="dice-readout" id="dice-readout">${state.dice ? rollCaption() : diceIdlePrompt()}</p>
   </div>`;
 }
 
@@ -403,15 +1254,62 @@ function maybeAnimateDice() {
     lastDiceKey = "";
     return;
   }
-  const key = `${state.dice[0]}-${state.dice[1]}-${state.log.length}-${state.players[state.currentIndex].position}`;
+  const rolls = state.log.filter((line) => / rolled /.test(line)).length;
+  const key = `${state.dice[0]}-${state.dice[1]}-${rolls}`;
   if (key === lastDiceKey) return;
   lastDiceKey = key;
   const stage = document.getElementById("dice-stage");
   if (!stage) return;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches || prefs.fewer;
   if (reduce) return;
   stage.classList.add("tumbling");
-  window.setTimeout(() => stage.classList.remove("tumbling"), 700);
+  stage.querySelectorAll(".die").forEach((die) => die.classList.add("rolling"));
+  tumbleUntil = performance.now() + 900;
+  document.body.classList.add("motion-busy");
+  playSound("roll");
+  const tumbleEnd = {
+    1: "rotateX(-18deg) rotateY(26deg)",
+    2: "rotateX(-64deg) rotateY(22deg)",
+    3: "rotateX(-18deg) rotateY(-64deg)",
+    4: "rotateX(-18deg) rotateY(64deg)",
+    5: "rotateX(64deg) rotateY(22deg)",
+    6: "rotateX(-18deg) rotateY(154deg)",
+  };
+  stage.querySelectorAll(".die").forEach((die, i) => {
+    const value = Number(die.dataset.value || 1);
+    const cube = die.querySelector(".cube");
+    cube?.querySelectorAll(".face").forEach((face) => face.classList.remove("front"));
+    cube?.querySelector(`.f${value}`)?.classList.add("front");
+    const spinX = 540 + i * 70;
+    const spinY = 420 + i * 90;
+    cube?.animate([
+      { transform: `rotateX(${-22 - i * 8}deg) rotateY(${28 + i * 16}deg)` },
+      { transform: `rotateX(${spinX * 0.28}deg) rotateY(${spinY * 0.34}deg)`, offset: 0.24 },
+      { transform: `rotateX(${spinX * 0.55}deg) rotateY(${-spinY * 0.62}deg)`, offset: 0.5 },
+      { transform: `rotateX(${spinX * 0.82}deg) rotateY(${spinY * 0.86}deg)`, offset: 0.76 },
+      { transform: tumbleEnd[value] || tumbleEnd[1] },
+    ], { duration: 820, easing: "cubic-bezier(.12,.7,.18,1)", fill: "forwards" });
+  });
+  stage.querySelector(".dice-pair")?.animate([
+    { transform: "translateY(0) scale(1, 1)" },
+    { transform: "translateY(-16px) scale(1.04, 0.96)", offset: 0.22 },
+    { transform: "translateY(-4px) scale(0.96, 1.06)", offset: 0.48 },
+    { transform: "translateY(-12px) scale(1.03, 0.97)", offset: 0.72 },
+    { transform: "translateY(0) scale(1, 1)" },
+  ], { duration: 820, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" });
+  window.setTimeout(() => {
+    stage.querySelector(".dice-pair")?.getAnimations().forEach((anim) => anim.cancel());
+    stage.querySelectorAll(".die").forEach((die) => {
+      die.querySelector(".cube")?.getAnimations().forEach((anim) => anim.cancel());
+      die.classList.remove("rolling");
+    });
+    stage.classList.remove("tumbling");
+  }, 840);
+  window.setTimeout(() => {
+    tumbleUntil = 0;
+    if (!moveAnim) document.body.classList.remove("motion-busy");
+    if (state && !moveAnim && !pendingMove) render();
+  }, 900);
 }
 
 function focusPlayer() {
@@ -422,16 +1320,54 @@ function focusPlayer() {
   return current();
 }
 
+function ownedSwatches(playerId) {
+  const colors = ["brown", "lightBlue", "pink", "orange", "red", "yellow", "green", "darkBlue"];
+  const sets = colors.map((g) => {
+    const members = GROUP_MEMBERS[g] || [];
+    const owned = members.filter((i) => state.props[i].owner === playerId).length;
+    if (!owned) return "";
+    const pips = members.map((i) => {
+      const on = state.props[i].owner === playerId;
+      return `<i class="set-pip${on ? " on" : ""}" style="--g:${GROUPS[g].color}" title="${SPACES[i].name}"></i>`;
+    }).join("");
+    return `<span class="set-pips" title="${GROUPS[g].name} ${owned}/${members.length}">${pips}</span>`;
+  }).join("");
+  const rr = (GROUP_MEMBERS.railroad || []).filter((i) => state.props[i].owner === playerId).length;
+  const ut = (GROUP_MEMBERS.utility || []).filter((i) => state.props[i].owner === playerId).length;
+  return `${sets}${rr ? `<span class="count-pip">RR ${rr}</span>` : ""}${ut ? `<span class="count-pip">UT ${ut}</span>` : ""}`;
+}
+
 function renderPlayers() {
   const focus = focusPlayer();
   playersEl.innerHTML = state.players.map((p) => `
-    <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out" : ""}" data-player="${p.id}">
-      <span class="tok" style="background:${p.color}">${tokenSvg(p.token)}</span>
-      <span>${escapeAttr(p.name)}${p.bankrupt ? " · out" : ""}${p.inJail ? " · Jail" : ""}</span>
-      <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${p.bankrupt ? "—" : money(p.cash)}${cashFlash[p.id] ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
-      <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length || ""}</span>
-    </button>
-  `).join("");
+    <button type="button" class="prow ${p.id === focus.id && !p.bankrupt ? "current" : ""} ${p.bankrupt ? "out cracked" : ""}" data-player="${p.id}">
+      <span class="chip-piece" style="background:${p.color}">${tokenSvg(p.token)}</span>
+      <span class="chip-name">${escapeAttr(p.name)}</span>
+      <span class="cash ${cashFlash[p.id] ? cashFlash[p.id].dir : ""}" ${cashFlash[p.id] ? `data-cash-delta="${cashFlash[p.id].delta}"` : ""}>${shownCash(p)}${cashFlash[p.id] && cashHold[p.id] == null ? ` <span class="cash-delta">${cashFlash[p.id].delta > 0 ? "+" : "−"}${money(Math.abs(cashFlash[p.id].delta))}</span>` : ""}</span>
+      <span class="chip-meta">
+        <span class="swatches">${ownedSwatches(p.id)}</span>
+        ${p.inJail ? `<span class="badge jail-badge">Jail</span>` : ""}
+        <span class="badge" title="Get Out of Jail Free cards">${p.jailCards.length ? `GOOJF ${p.jailCards.length}` : ""}</span>
+      </span>
+    </button>`).join("");
+  const strip = document.getElementById("owned-strip");
+  if (strip) {
+    const me = current();
+    const owned = PROPERTY_INDEXES.filter((i) => state.props[i].owner === me.id);
+    const cards = owned.length
+      ? owned.map((i) => {
+        const sp = SPACES[i];
+        const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
+        const prop = state.props[i];
+        const mark = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses}h` : prop.mortgaged ? "Mort" : money(sp.price);
+        return `<button type="button" class="mini-deed" data-space-jump="${i}" style="--g:${color}"><span class="deed-band"></span><b>${spaceNameHtml(uiName(sp))}</b><em>${mark}</em></button>`;
+      }).join("")
+      : `<span class="owned-empty">No properties yet</span>`;
+    strip.hidden = owned.length === 0;
+    strip.innerHTML = owned.length
+      ? `<div class="owned-head">Your properties</div><div class="owned-cards">${cards}</div>`
+      : "";
+  }
 }
 
 function current() {
@@ -440,7 +1376,7 @@ function current() {
 
 function paymentLogHtml() {
   if (!turnNotices.length) return "";
-  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${escapeAttr(line)}</li>`).join("")}</ul>`;
+  return `<ul class="pay-log">${turnNotices.map((line) => `<li>${spaceNameHtml(line)}</li>`).join("")}</ul>`;
 }
 
 function tradeSideText(playerId, side) {
@@ -458,9 +1394,19 @@ function confirmButton(playerId, confirmed) {
   return `<button type="button" class="primary" data-act="confirmTrade" data-player="${playerId}">${escapeAttr(name)} confirms</button>`;
 }
 
+function buildingLabel(space, houses) {
+  if (!space || space.type !== "street") return "";
+  if (houses === 5) return "Hotel";
+  if (houses === 1) return "1 house";
+  if (houses > 1) return `${houses} houses`;
+  return "No buildings";
+}
+
 function promptText() {
+  if (moveAnim || tumbleTimer || pendingMove || performance.now() < tumbleUntil || cardHold || cardFlipPending()) return "Moving.";
   if (state.phase === "gameover") return `${state.players.find((p) => p.id === state.winnerId)?.name || "Someone"} wins.`;
   const p = current();
+  if (p.bankrupt && state.phase !== "auction") return `Tap End turn.`;
   if (state.phase === "debt") {
     const d = state.debt;
     const who = state.players.find((x) => x.id === d.debtorId);
@@ -469,27 +1415,55 @@ function promptText() {
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
     const prop = SPACES[state.auction.spaceIndex].name;
-    return `Auction for ${prop}: ${actor.name}, bid or pass. High bid ${money(state.auction.highBid)}.`;
+    return `Bid or pass.`;
   }
   if (state.phase === "trade") return `Both players confirm this trade, or cancel.`;
-  if (state.phase === "buy") return `${p.name}, buy ${SPACES[state.pending.spaceIndex].name} or decline so it goes to auction.`;
-  if (state.phase === "card") return `${p.name} drew a card. Read it, then continue.`;
+  if (state.phase === "buy") return `Buy this property or send it to auction.`;
+  if (state.phase === "card") return `Read the card, then continue.`;
   if (state.phase === "utilityRoll") {
     return state.pending?.tenTimes === false
       ? "Throw the dice. Utility rent is based on this throw."
       : "Throw the dice. Rent is 10 times the roll.";
   }
-  if (state.phase === "jail") return `${p.name} is in Jail. Pay $50, use a card, or roll for doubles.`;
-  if (state.phase === "roll") return `Pass the iPad to ${p.name}. Roll the dice.`;
-  if (state.phase === "manage") return `${p.name}, build, mortgage, or trade, then end the turn.`;
+  if (state.phase === "jail") return `Pay $50, use a card, or roll for doubles.`;
+  if (state.phase === "roll" && state.extraRoll) return `Rolled doubles. Roll again.`;
+  if (state.phase === "roll") return `Roll the dice.`;
+  if (state.phase === "manage") return `Build, mortgage, or trade, then end the turn.`;
   return state.message || "";
+}
+
+function btnIcon(name) {
+  const open = `<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true">`;
+  if (name === "dice") {
+    return `${open}<rect x="3" y="3" width="18" height="18" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="16" cy="16" r="1.5" fill="currentColor"/></svg>`;
+  }
+  if (name === "hammer") {
+    return `${open}<path fill="currentColor" d="M4 10.5 11 3.5l4.2 4.2-2.2 2.2 1.6 1.6-2 2-1.6-1.6-2.4 2.4z"/><path d="M12.2 13.2 20 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+  }
+  if (name === "hands") {
+    return `${open}<path fill="currentColor" d="M2 11.5c1.2-2.2 3.4-3 5.2-1.6L9 11.2l1.2-1.4c1.4-1.6 3.6-1.4 4.8.2l1.2 1.6 1.4-1.2c1.6-1.3 3.6-.6 4.4 1.2l.6 1.6c.4 1.1-.4 2.2-1.5 2.2h-1.2l.4 1.6c.2 1-.6 1.8-1.6 1.6l-2.2-.5-1.4 1.6c-.7.8-2 .7-2.5-.2L11.4 16l-1.6 1.5c-.8.8-2.1.5-2.5-.5L6.4 15H4.2C3 15 2.2 13.8 2.6 12.7z"/></svg>`;
+  }
+  return "";
 }
 
 function renderActions() {
   const bits = [];
   const p = current();
+  const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil;
+  if (motionBusy) {
+    bits.push(`<p>Moving.</p>`);
+    actionsEl.classList.remove("auction-live");
+    actionsEl.innerHTML = bits.join("");
+    return;
+  }
+  if (p.bankrupt && state.phase === "manage") {
+    bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
+    actionsEl.classList.remove("auction-live");
+    actionsEl.innerHTML = bits.join("");
+    return;
+  }
   if (state.phase === "roll") {
-    bits.push(`<button type="button" class="primary" data-act="roll">Roll</button>`);
+    bits.push(`<button type="button" class="primary icon-roll" data-act="roll">${btnIcon("dice")}Roll</button>`);
   }
   if (state.phase === "jail") {
     bits.push(`<button type="button" class="primary" data-act="jailRoll">Roll for doubles</button>`);
@@ -501,19 +1475,20 @@ function renderActions() {
     else bits.push(`<button type="button" data-act="raiseBuy">Raise cash to buy</button>`);
     bits.push(`<button type="button" data-act="declineBuy">Auction</button>`);
   }
-  if (state.phase === "card") {
-    const card = cardById(state.pending.cardId);
-    bits.push(`<p>${escapeAttr(card.text)}</p>`);
-    bits.push(`<button type="button" class="primary" data-act="ackCard">Continue</button>`);
+  if (state.phase === "card" && (cardHold || cardFlipPending())) {
+    bits.push(`<p>Drawing a card.</p>`);
   }
   if (state.phase === "utilityRoll") {
     bits.push(`<button type="button" class="primary" data-act="utilityRoll">Throw dice</button>`);
   }
+  actionsEl.classList.toggle("auction-live", state.phase === "auction");
   if (state.phase === "auction") {
     const actor = state.players.find((x) => x.id === auctionActorId(state));
     const min = state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement;
+    const plus10 = state.auction.highBid + 10;
+    const plus50 = state.auction.highBid + 50;
     bits.push(`<button type="button" class="primary" data-act="bid" data-amount="${min}" ${actor.cash < min ? "disabled" : ""}>Bid ${money(min)}</button>`);
-    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${min + 9}" ${actor.cash < min + 9 ? "disabled" : ""}>Bid ${money(min + 9)}</button><button type="button" data-act="auctionPass">Pass</button></div>`);
+    bits.push(`<div class="row"><button type="button" data-act="bid" data-amount="${plus10}" ${actor.cash < plus10 || plus10 < min ? "disabled" : ""}>+$10</button><button type="button" data-act="bid" data-amount="${plus50}" ${actor.cash < plus50 || plus50 < min ? "disabled" : ""}>+$50</button><button type="button" data-act="auctionPass">Pass</button></div>`);
   }
   if (state.phase === "debt") {
     const d = state.debt;
@@ -524,7 +1499,7 @@ function renderActions() {
     bits.push(`<button type="button" class="danger" data-act="bankrupt" ${canRaise ? "disabled" : ""}>Declare bankruptcy</button>`);
   }
   if (state.phase === "manage" || state.phase === "roll" || state.phase === "jail") {
-    bits.push(`<div class="row"><button type="button" data-act="manage">Build / mortgage</button><button type="button" data-act="trade">Trade</button></div>`);
+    bits.push(`<div class="row"><button type="button" class="icon-build" data-act="manage">${btnIcon("hammer")}Build</button><button type="button" class="icon-trade" data-act="trade">${btnIcon("hands")}Trade</button></div>`);
   }
   if (state.phase === "manage") {
     bits.push(`<button type="button" class="primary" data-act="endTurn">End turn</button>`);
@@ -540,6 +1515,132 @@ function renderActions() {
   actionsEl.innerHTML = bits.join("");
 }
 
+function historyLayer() {
+  return document.getElementById("history-layer");
+}
+
+function closeHistoryLayer() {
+  const layer = historyLayer();
+  if (!layer) return;
+  layer.hidden = true;
+  layer.innerHTML = "";
+  delete layer.dataset.mode;
+  historyOpen = false;
+}
+
+function showHistoryLog() {
+  const layer = historyLayer();
+  if (!layer || !state) return;
+  historyOpen = true;
+  layer.dataset.mode = "log";
+  const turns = historyTurns(state);
+  const body = turns.length
+    ? turns.map((group) => `
+      <section class="history-turn" data-turn="${group.turn}">
+        <h3><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> Turn ${group.turn} - ${escapeAttr(group.playerName)}</h3>
+        <ul>${group.lines.map((line) => `<li>${spaceNameHtml(line)}</li>`).join("")}</ul>
+      </section>`).join("")
+    : `<p class="history-empty">No turns recorded yet.</p>`;
+  layer.hidden = false;
+  layer.innerHTML = `
+    <div class="history-sheet sheet-sticky" data-history-log="1" role="dialog" aria-label="History">
+      <div class="sheet-body history-scroll">
+        <h2>History</h2>
+        ${body}
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary history-close" id="history-close">Close</button>
+      </div>
+    </div>`;
+  layer.querySelector("#history-close").onclick = () => {
+    closeHistoryLayer();
+    render();
+  };
+}
+
+function showRecap() {
+  const layer = historyLayer();
+  if (!layer || !state || historyOpen) return;
+  const groups = recapGroups(state);
+  const turn = state.historyMeta?.turn || 1;
+  const seen = Math.max(recapTurnShown, state.historyMeta?.recapSeenTurn || 0);
+  if (!groups.length || seen === turn) {
+    if (!historyOpen && layer.dataset.mode === "recap") closeHistoryLayer();
+    return;
+  }
+  if (layer.dataset.mode === "recap" && !layer.hidden) return;
+  if (layer.dataset.mode === "recap" && layer.hidden) {
+    layer.hidden = false;
+    return;
+  }
+  layer.hidden = false;
+  layer.dataset.mode = "recap";
+  layer.classList.toggle("still", !!prefs.fewer);
+  layer.innerHTML = `
+    <div class="history-recap" id="history-recap" role="dialog" aria-label="Since your last turn">
+      <div class="history-kicker">Since your last turn</div>
+      <div class="history-recap-list">
+        ${groups.map((group) => `
+          <div class="history-group">
+            <div class="history-who"><span class="tok" style="background:${group.color}">${tokenSvg(group.token)}</span> ${escapeAttr(group.name)}</div>
+            ${group.lines.map((line) => `<div class="history-line">${spaceNameHtml(line)}</div>`).join("")}
+          </div>`).join("")}
+      </div>
+      <button type="button" class="history-dismiss" id="history-continue">Tap to continue</button>
+    </div>`;
+  const dismiss = () => {
+    recapTurnShown = turn;
+    if (state?.historyMeta) state.historyMeta.recapSeenTurn = turn;
+    save();
+    closeHistoryLayer();
+    render();
+  };
+  layer.querySelector("#history-continue")?.focus();
+  const card = layer.querySelector("#history-recap");
+  const list = layer.querySelector(".history-recap-list");
+  let scrollGesture = false;
+  let startY = 0;
+  let startScroll = 0;
+  list.addEventListener("pointerdown", (e) => {
+    scrollGesture = false;
+    startY = e.clientY;
+    startScroll = list.scrollTop;
+  });
+  list.addEventListener("pointermove", (e) => {
+    if (Math.abs(e.clientY - startY) > 8 || list.scrollTop !== startScroll) scrollGesture = true;
+  });
+  list.addEventListener("scroll", () => { scrollGesture = true; });
+  card.addEventListener("click", (e) => {
+    if (e.target.closest("#history-continue")) {
+      dismiss();
+      return;
+    }
+    if (scrollGesture || list.scrollTop !== startScroll) {
+      scrollGesture = false;
+      return;
+    }
+    dismiss();
+  });
+}
+
+function syncHistoryUi(motionBusy) {
+  const layer = historyLayer();
+  if (!layer) return;
+  if (!state) {
+    closeHistoryLayer();
+    return;
+  }
+  if (historyOpen) return;
+  if (motionBusy) {
+    if (layer.dataset.mode === "recap") {
+      layer.hidden = true;
+    }
+    return;
+  }
+  if (state.phase === "roll" || state.phase === "jail") showRecap();
+  else if (layer.dataset.mode === "recap") closeHistoryLayer();
+}
+
 function render() {
   if (!state) {
     renderSetup();
@@ -552,40 +1653,101 @@ function render() {
     ? "Game over"
     : state.phase === "auction"
       ? `Auction: pass the iPad to ${escapeAttr(p.name)}`
-      : `Pass the iPad to ${escapeAttr(p.name)}`;
+      : state.phase === "trade"
+        ? "Trade: both players confirm"
+        : current().bankrupt
+          ? `${escapeAttr(current().name)} is out. Tap End turn.`
+          : `Pass the iPad to ${escapeAttr(p.name)}`;
   bannerEl.innerHTML = `
     <span class="tok" style="background:${p.color};width:40px;height:40px">${tokenSvg(p.token)}</span>
     <div>
       <div class="who">${bannerWho}</div>
-      <div>${state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
+      <div>${state.phase === "trade" ? "Both players must confirm" : state.dice ? `${state.dice[0]} + ${state.dice[1]} = ${state.dice[0] + state.dice[1]}` : "Waiting for a roll"}</div>
     </div>
-    <div class="cash">${money(p.cash)}</div>
+    <div class="cash">${shownCash(p)}</div>
   `;
   bannerEl.style.boxShadow = `inset 0 -6px 0 ${p.color}`;
   renderBoard();
   renderPlayers();
-  promptEl.innerHTML = `${paymentLogHtml()}<div>${escapeAttr(promptText())}</div>`;
+  promptEl.innerHTML = `<div>${spaceNameHtml(promptText())}</div>`;
+  fitWholeWords();
   renderActions();
-  rulesFlag.textContent = state.settings.freeParkingPot
-    ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot."
-    : "Official rules: Free Parking does nothing.";
-  if (moveAnim) {
+  const motionBusy = !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || !!document.querySelector(".dice-stage.tumbling");
+  const fxBusy = boardFxBusy();
+  document.body.classList.toggle("motion-busy", motionBusy || fxBusy);
+  if (motionBusy || fxBusy) {
     overlayEl.hidden = true;
-  } else if (state.phase === "card" && state.pending?.cardId) showCard(state.pending.cardId);
-  else if (state.phase === "buy" && state.pending?.spaceIndex != null) showBuyDeed(state.pending.spaceIndex);
-  else if (overlayEl.dataset.buy) {
+  } else if (state.phase === "card" && state.pending?.cardId && !cardHold && !cardFlipPending()) {
+    hideShort();
+    showCard(state.pending.cardId);
+  } else if (state.phase === "buy" && state.pending?.spaceIndex != null) {
+    hideShort();
+    showBuyDeed(state.pending.spaceIndex);
+  } else if (state.phase === "auction" && state.auction) {
+    hideShort();
+    showAuctionDeed();
+  }
+  else if (overlayEl.dataset.buy || overlayEl.dataset.auction) {
     overlayEl.hidden = true;
     overlayEl.innerHTML = "";
     delete overlayEl.dataset.buy;
+    delete overlayEl.dataset.auction;
   }
-  if (state.phase === "gameover") showWinner();
-  if (state.phase === "jail" && !moveAnim) {
+  if (state.phase === "gameover") {
+    document.body.classList.add("game-over");
+    hideShort(true);
+    if (!document.querySelector(".winner-token")) clearFx();
+    showWinner();
+    if (!prefs.fewer && !document.body.dataset.confetti) {
+      document.body.dataset.confetti = "1";
+      spawnConfetti();
+    }
+  } else {
+    document.body.classList.remove("game-over");
+    delete document.body.dataset.confetti;
+  }
+  if (state.phase === "auction" && state.auction && !moveAnim) {
     landLabelEl.hidden = false;
-    landLabelEl.textContent = landingMessage(state);
+    landLabelEl.textContent = `Auction for ${SPACES[state.auction.spaceIndex].name}`;
+    placeLandingLabel();
+  } else if (state.phase === "jail" && !moveAnim) {
+    landLabelEl.hidden = false;
+    landLabelEl.textContent = "In Jail";
+    placeLandingLabel();
   } else {
     paintLandingLabel();
   }
   fitBoard();
+  placeLandingLabel();
+  syncHistoryUi(motionBusy || fxBusy);
+}
+
+function deedCardHtml(index) {
+  const sp = SPACES[index];
+  const prop = state.props[index];
+  const group = sp.group ? GROUPS[sp.group] : null;
+  const band = group ? group.color : "#5d6d7e";
+  let rows = `<tr><td>Price</td><td>${money(sp.price)}</td></tr>`;
+  if (sp.type === "street") {
+    rows += `<tr><td>Rent</td><td>${money(sp.rents[0])}</td></tr>`;
+    rows += `<tr><td>Rent with color set</td><td>${money(sp.rents[0] * 2)}</td></tr>`;
+    for (let h = 1; h <= 4; h++) rows += `<tr><td>Rent with ${h} house${h > 1 ? "s" : ""}</td><td>${deedMoney(sp.rents[h])}</td></tr>`;
+    rows += `<tr><td>Rent with hotel</td><td>${deedMoney(sp.rents[5])}</td></tr>`;
+    rows += `<tr><td>House / hotel cost</td><td>${money(sp.houseCost)}</td></tr>`;
+  } else if (sp.type === "railroad") {
+    for (let n = 0; n < 4; n++) rows += `<tr><td>${n + 1} railroad${n ? "s" : ""}</td><td>${money(RULES.railroadRents[n])}</td></tr>`;
+  } else {
+    rows += `<tr><td>One utility</td><td>4× dice</td></tr>`;
+    rows += `<tr><td>Both utilities</td><td>10× dice</td></tr>`;
+  }
+  rows += `<tr><td>Mortgage</td><td>${money(sp.mortgage)}</td></tr>`;
+  if (prop?.mortgaged) rows += `<tr><td>Mortgaged</td><td>Yes</td></tr>`;
+  return `<article class="deed-card" data-deed-card="${index}">
+    <div class="deed-card-band" style="background:${band}"></div>
+    <h2>${escapeAttr(sp.name)}</h2>
+    <p class="deed-card-price">${money(sp.price)}</p>
+    <table>${rows}</table>
+  </article>`;
 }
 
 function showBuyDeed(index) {
@@ -595,12 +1757,12 @@ function showBuyDeed(index) {
   const canBuy = p.cash >= price;
   overlayEl.hidden = false;
   overlayEl.dataset.buy = "1";
+  delete overlayEl.dataset.auction;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky" data-buy-deed="${index}">
+    <div class="sheet sheet-sticky deed-popup" data-buy-deed="${index}">
       <div class="sheet-body">
-        <h2>Title deed</h2>
-        <p>${escapeAttr(sp.name)} is unowned.</p>
-        <p>Printed price ${money(price)}. Your cash ${money(p.cash)}.</p>
+        ${deedCardHtml(index)}
+        <p class="deed-cash">Your cash ${money(p.cash)}</p>
         ${canBuy ? "" : `<p>Not enough cash to buy. Raise cash by mortgaging or selling houses, or send it to auction.</p>`}
       </div>
       <div class="sheet-foot">
@@ -613,14 +1775,41 @@ function showBuyDeed(index) {
   `;
 }
 
+function showAuctionDeed() {
+  const index = state.auction.spaceIndex;
+  const actor = state.players.find((x) => x.id === auctionActorId(state));
+  overlayEl.hidden = false;
+  overlayEl.dataset.auction = "1";
+  delete overlayEl.dataset.buy;
+  overlayEl.innerHTML = `
+    <div class="sheet sheet-sticky deed-popup auction-popup" data-auction-deed="${index}">
+      <div class="sheet-body auction-body">
+        ${deedCardHtml(index)}
+        <div class="auction-side">
+          <p class="auction-bidder">${escapeAttr(actor?.name || "Bidder")}</p>
+          <p class="auction-bid">Current bid ${money(state.auction.highBid)}</p>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="primary" data-act="bid" data-amount="${state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement}">Bid ${money(state.auction.highBid === 0 ? RULES.auctionMinBid : state.auction.highBid + RULES.auctionMinIncrement)}</button>
+        <button type="button" data-act="auctionPass">Pass</button>
+      </div>
+    </div>
+  `;
+}
+
 function showCard(cardId) {
   const card = cardById(cardId);
+  const chance = card.deck === "chance";
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
-    <div class="sheet sheet-sticky" data-card="${card.deck}">
+    <div class="sheet sheet-sticky card-popup" data-card="${card.deck}">
       <div class="sheet-body">
-        <h2>${card.deck === "chance" ? "Chance" : "Community Chest"}</h2>
-        <p>${escapeAttr(card.text)}</p>
+        <article class="play-card ${chance ? "chance" : "chest"}">
+          <header>${chance ? "Chance" : "Community Chest"}</header>
+          <div class="play-card-icon" aria-hidden="true">${chance ? "?" : "▣"}</div>
+          <p>${escapeAttr(card.text)}</p>
+        </article>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" data-act="ackCard">Continue</button>
@@ -629,14 +1818,44 @@ function showCard(cardId) {
   `;
 }
 
+function standingWorth(player) {
+  if (!player || player.bankrupt) return 0;
+  let worth = player.cash;
+  for (const i of PROPERTY_INDEXES) {
+    const prop = state.props[i];
+    if (!prop || prop.owner !== player.id) continue;
+    const sp = SPACES[i];
+    worth += prop.mortgaged ? Math.round((sp.mortgage || 0) / 2) : (sp.price || 0);
+    worth += (prop.houses || 0) * (sp.houseCost || 0);
+  }
+  for (const cardId of player.jailCards || []) worth += 50;
+  return worth;
+}
+
 function showWinner() {
   const w = state.players.find((p) => p.id === state.winnerId);
   overlayEl.hidden = false;
+  overlayEl.classList.add("victory-layer");
+  hideShort(true);
+  cancelShorts();
+  document.getElementById("short-layer")?.setAttribute("hidden", "");
+  if (overlayEl.querySelector(".winner-token")) return;
+  const standings = state.players.slice().sort((a, b) => {
+    if (a.id === w.id) return -1;
+    if (b.id === w.id) return 1;
+    if (a.bankrupt !== b.bankrupt) return a.bankrupt ? 1 : -1;
+    return standingWorth(b) - standingWorth(a) || a.id - b.id;
+  });
   overlayEl.innerHTML = `
     <div class="sheet sheet-sticky winner">
       <div class="sheet-body">
+        <div class="trophy" aria-hidden="true">🏆</div>
+        <div class="winner-token" style="--pc:${w.color}"><span class="winner-disc">${tokenSvg(w.token)}</span></div>
         <h2>${escapeAttr(w.name)} wins</h2>
         <p>Last player left in the game.</p>
+        <ol class="standings">
+          ${standings.map((p, i) => `<li class="${p.bankrupt ? "out" : ""}"><span>${i + 1}. ${escapeAttr(p.name)}</span><span>${p.bankrupt ? "Out" : money(standingWorth(p))}</span></li>`).join("")}
+        </ol>
       </div>
       <div class="sheet-foot">
         <button type="button" class="primary" id="winner-new">New game</button>
@@ -680,7 +1899,7 @@ function showDeed(index) {
     body += `<tr><td>Mortgage</td><td>${money(sp.mortgage)}</td></tr>`;
     body += `<tr><td>Owner</td><td>${owner ? escapeAttr(owner.name) : "Bank"}</td></tr>`;
     if (prop) {
-      body += `<tr><td>Buildings</td><td>${prop.houses === 5 ? "Hotel" : prop.houses + " houses"}</td></tr>`;
+      if (sp.type === "street") body += `<tr><td>Buildings</td><td>${buildingLabel(sp, prop.houses)}</td></tr>`;
       body += `<tr><td>Mortgaged</td><td>${prop.mortgaged ? "Yes" : "No"}</td></tr>`;
       if (owner && !prop.mortgaged) {
         if (sp.type === "utility" && state.phase === "utilityRoll") {
@@ -731,26 +1950,31 @@ function showHoldings(playerId) {
   for (const g of groups) {
     const owned = (GROUP_MEMBERS[g] || []).filter((i) => state.props[i].owner === playerId);
     if (!owned.length) continue;
-    html += `<div class="hold-group"><h3>${GROUPS[g].name}</h3>`;
+    html += `<div class="hold-group"><h3><span class="swatch" style="background:${GROUPS[g].color}"></span>${GROUPS[g].name}</h3>`;
     for (const i of owned) {
       const prop = state.props[i];
-      const b = prop.houses === 5 ? "Hotel" : prop.houses ? `${prop.houses} houses` : "No buildings";
-      html += `<div class="hold-item"><span>${SPACES[i].name}</span><span>${b}${prop.mortgaged ? ` <span class="tag mort">Mortgaged</span>` : ""}</span></div>`;
+      const b = buildingLabel(SPACES[i], prop.houses);
+      html += `<div class="hold-item"><span>${spaceNameHtml(SPACES[i].name)}</span><span>${b}${prop.mortgaged ? ` <span class="tag mort">Mortgaged</span>` : ""}</span></div>`;
     }
     html += `</div>`;
   }
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body"><h2>Holdings</h2>${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
+  fitWholeWords();
 }
 
 function showManage() {
   const p = state.debt ? state.players.find((x) => x.id === state.debt.debtorId) : current();
   let html = `<h2>${escapeAttr(p.name)}: build or mortgage</h2>`;
+  let any = false;
   for (const i of Object.keys(state.props)) {
     const idx = Number(i);
     if (state.props[idx].owner !== p.id) continue;
+    any = true;
     const sp = SPACES[idx];
-    html += `<div class="hold-item"><span>${sp.name}</span><span>`;
+    const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
+    const count = buildingLabel(sp, state.props[idx].houses);
+    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
     if (sp.type === "street") {
       html += state.props[idx].houses === 4
         ? `<button type="button" data-hotel="${idx}">Hotel</button> `
@@ -761,8 +1985,10 @@ function showManage() {
     else html += `<button type="button" data-mortgage="${idx}">Mortgage</button>`;
     html += `</span></div>`;
   }
+  if (!any) html += `<p class="owned-empty-sheet">No properties yet</p>`;
   overlayEl.hidden = false;
   overlayEl.innerHTML = `<div class="sheet sheet-sticky"><div class="sheet-body">${html}</div><button type="button" class="primary sheet-close" data-close="1">Close</button></div>`;
+  fitWholeWords();
 }
 
 function showTrade() {
@@ -776,7 +2002,7 @@ function showTrade() {
     const idx = Number(i);
     const on = tradeDraft[key].includes(idx);
     const group = SPACES[idx].group ? GROUPS[SPACES[idx].group] : null;
-    return `<button type="button" class="trade-prop${on ? " on" : ""}" data-trade-prop="${key}:${idx}" style="--strip:${group ? group.color : "#5d6d7e"}">${escapeAttr(SPACES[idx].name)}</button>`;
+    return `<button type="button" class="trade-prop${on ? " on" : ""}" data-trade-prop="${key}:${idx}" style="--strip:${group ? group.color : "#5d6d7e"}">${spaceNameHtml(SPACES[idx].name)}</button>`;
   }).join(" ");
   overlayEl.hidden = false;
   overlayEl.innerHTML = `
@@ -800,6 +2026,7 @@ function showTrade() {
       </div>
     </div>
   `;
+  fitWholeWords();
 }
 
 setupEl.addEventListener("click", (e) => {
@@ -822,6 +2049,7 @@ setupEl.addEventListener("click", (e) => {
       color: PLAYER_COLORS[i],
     }));
     state = createGame({ players, freeParkingPot: setup.freeParkingPot, seed: Date.now() >>> 0 });
+    seedHistory(state);
     save();
     render();
   } else if (btn.id === "resume") {
@@ -992,6 +2220,52 @@ function askNewGame() {
 }
 
 document.getElementById("new-game").addEventListener("click", askNewGame);
+document.getElementById("owned-strip")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-space-jump]");
+  if (btn) showDeed(Number(btn.dataset.spaceJump));
+});
+document.getElementById("dice-mount")?.addEventListener("click", () => {
+  if (!state || moveAnim) return;
+  if (state.phase === "roll") dispatch({ type: "roll" });
+  else if (state.phase === "utilityRoll") dispatch({ type: "utilityRoll" });
+  else if (state.phase === "jail") dispatch({ type: "jailRoll" });
+});
+document.getElementById("settings")?.addEventListener("click", showSettings);
+document.getElementById("history-btn")?.addEventListener("click", () => {
+  if (!state) return;
+  showHistoryLog();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !historyOpen) return;
+  closeHistoryLayer();
+  render();
+});
+document.getElementById("short-layer")?.addEventListener("click", hideShort);
+document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
+
+function showSettings() {
+  overlayEl.hidden = false;
+  overlayEl.innerHTML = `<div class="sheet" data-settings="1">
+    <h2>Settings</h2>
+    <div class="toggle"><span>Sound</span><button type="button" id="mute-toggle">${prefs.mute ? "Muted" : "On"}</button></div>
+    <div class="toggle"><span>Fewer animations</span><button type="button" id="fewer-toggle">${prefs.fewer ? "On" : "Off"}</button></div>
+    <p>Fewer animations skips the short scenes and shortens movement. The system reduced-motion setting does the same.</p>
+    <p>${state?.settings.freeParkingPot ? "House rule on: Free Parking pot. Taxes, bank fees, and the jail fine go to the pot." : "Official rules: Free Parking does nothing."}</p>
+    <button type="button" class="primary" data-close="1">Done</button>
+  </div>`;
+}
+
+overlayEl.addEventListener("click", (e) => {
+  if (e.target.id === "mute-toggle") {
+    prefs = savePrefs({ ...prefs, mute: !prefs.mute });
+    e.target.textContent = prefs.mute ? "Muted" : "On";
+    unlockAudio();
+  } else if (e.target.id === "fewer-toggle") {
+    prefs = savePrefs({ ...prefs, fewer: !prefs.fewer });
+    document.body.classList.toggle("fewer-motion", !!prefs.fewer);
+    e.target.textContent = prefs.fewer ? "On" : "Off";
+  }
+});
 
 window.__landlord = {
   getState: () => state,
@@ -1003,10 +2277,37 @@ window.__landlord = {
     state.forcedDice = [pair];
   },
   skipMove,
-  isMoving: () => !!moveAnim,
+  isMoving: () => !!moveAnim || !!tumbleTimer || !!pendingMove || performance.now() < tumbleUntil || cardFlipPending() || boardFxBusy(),
   notices: () => turnNotices.slice(),
+  history: () => (state?.history || []).slice(),
+  recap: () => recapGroups(state),
   redraw() {
     if (state) render();
+  },
+  prefs: () => getPrefs(),
+  demo(kind) {
+    if (!state) return;
+    const a = state.players[0].name;
+    const b = state.players[1].name;
+    const lines = kind === "rent" ? [`${a} paid ${b} $50 rent for Baltic Avenue.`] : [];
+    playFx({ kind, sound: kind, lines, before: state, after: state }, false);
+  },
+  async measureFrames(ms = 1000) {
+    const samples = [];
+    let last = performance.now();
+    const end = last + ms;
+    await new Promise((resolve) => {
+      const step = (now) => {
+        samples.push(now - last);
+        last = now;
+        if (now < end) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+    samples.sort((a, b) => a - b);
+    const mid = samples[Math.floor(samples.length / 2)] || 0;
+    return { frames: samples.length, medianMs: Math.round(mid * 10) / 10, p95Ms: Math.round((samples[Math.floor(samples.length * 0.95)] || 0) * 10) / 10 };
   },
 };
 
@@ -1039,3 +2340,9 @@ try {
 if (!PREVIEW && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
+
+window.addEventListener("landlord-card-revealed", () => {
+  cardHold = false;
+  if (state) render();
+});
+

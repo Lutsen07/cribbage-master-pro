@@ -237,7 +237,7 @@ function renderSetup() {
       </div>
       ${saveNotice ? `<p id="save-notice">${escapeAttr(saveNotice)}</p>` : ""}
       <div class="setup-row count-row" id="count-row">
-        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" class="setup-choice ${setup.count === n ? "on" : ""}" data-count="${n}"><b>${n}</b><span>players</span></button>`).join("")}
+        ${[2, 3, 4, 5, 6].map((n) => `<button type="button" class="setup-choice ${setup.count === n ? "on" : ""}" data-count="${n}" aria-label="${n} players" aria-pressed="${setup.count === n ? "true" : "false"}"><b>${n}</b><span>players</span></button>`).join("")}
       </div>
       <div class="player-grid">
       ${setup.players.slice(0, setup.count).map((p, i) => `
@@ -258,7 +258,7 @@ function renderSetup() {
         </div>
       `).join("")}
       </div>
-      <button type="button" class="setup-choice pot-card ${setup.freeParkingPot ? "on" : ""}" id="pot-toggle">
+      <button type="button" class="setup-choice pot-card ${setup.freeParkingPot ? "on" : ""}" id="pot-toggle" aria-label="Free Parking pot: ${setup.freeParkingPot ? "on" : "off"}" aria-pressed="${setup.freeParkingPot ? "true" : "false"}">
         <b>Free Parking</b>
         <span>${setup.freeParkingPot ? "Pot on" : "Pot off"}</span>
       </button>
@@ -2152,11 +2152,12 @@ function showManage() {
     const sp = SPACES[idx];
     const color = sp.group ? GROUPS[sp.group].color : "#5d6d7e";
     const count = buildingLabel(sp, state.props[idx].houses);
-    html += `<div class="hold-item manage-row" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
+    const canBuild = sp.type === "street" && !buildCheck(state, p.id, idx);
+    html += `<div class="hold-item manage-row${canBuild ? " can-build" : ""}" style="--strip:${color}"><span class="manage-strip" aria-hidden="true"></span><span class="manage-name">${spaceNameHtml(sp.name)}${count ? `<small>${count}</small>` : ""}</span><span>`;
     if (sp.type === "street") {
       html += state.props[idx].houses === 4
         ? `<button type="button" data-hotel="${idx}">Hotel</button> `
-        : `<button type="button" data-build="${idx}" ${buildCheck(state, p.id, idx) ? "disabled" : ""}>Build</button> `;
+        : `<button type="button" data-build="${idx}" ${canBuild ? "" : "disabled"}>Build</button> `;
       html += `<button type="button" data-sell="${idx}" ${sellCheck(state, p.id, idx) ? "disabled" : ""}>Sell</button> `;
     }
     if (state.props[idx].mortgaged) html += `<button type="button" data-unmortgage="${idx}">Unmortgage</button>`;
